@@ -1,0 +1,623 @@
+(() => {
+  "use strict";
+
+  const pad = document.getElementById("pad");
+  const statusDot = document.getElementById("statusDot");
+  const statusText = document.getElementById("statusText");
+  const gestureBadge = document.getElementById("gestureBadge");
+  const dragLockBtn = document.getElementById("dragLockBtn");
+  const keyboardBtn = document.getElementById("keyboardBtn");
+  const keyboardBar = document.getElementById("keyboardBar");
+  const kbdInput = document.getElementById("kbdInput");
+  const fullscreenBtn = document.getElementById("fullscreenBtn");
+  const settingsBtn = document.getElementById("settingsBtn");
+  const settingsModal = document.getElementById("settingsModal");
+  const closeSettingsBtn = document.getElementById("closeSettingsBtn");
+  const reconnectBtn = document.getElementById("reconnectBtn");
+  const leftBtn = document.getElementById("leftBtn");
+  const rightBtn = document.getElementById("rightBtn");
+
+  const sensRange = document.getElementById("sensRange");
+  const sensVal = document.getElementById("sensVal");
+  const scrollRange = document.getElementById("scrollRange");
+  const scrollVal = document.getElementById("scrollVal");
+  const accelToggle = document.getElementById("accelToggle");
+  const naturalScrollToggle = document.getElementById("naturalScrollToggle");
+  const vibrateToggle = document.getElementById("vibrateToggle");
+  const serverUrlInput = document.getElementById("serverUrlInput");
+
+  const STORAGE_KEY = "phone_touchpad_settings_v1";
+  const settings = {
+    sensitivity: 1.6,
+    scrollSpeed: 1.2,
+    accel: true,
+    naturalScroll: true,
+    vibrate: true,
+    serverUrl: "",
+  };
+
+  function loadSettings() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+      Object.assign(settings, saved);
+    } catch (_) {}
+    const paramServer = new URLSearchParams(location.search).get("server");
+    if (paramServer) {
+      settings.serverUrl = paramServer.trim();
+    }
+    sensRange.value = String(settings.sensitivity);
+    sensVal.textContent = Number(settings.sensitivity).toFixed(1);
+    scrollRange.value = String(settings.scrollSpeed);
+    scrollVal.textContent = Number(settings.scrollSpeed).toFixed(1);
+    accelToggle.checked = Boolean(settings.accel);
+    naturalScrollToggle.checked = Boolean(settings.naturalScroll);
+    vibrateToggle.checked = Boolean(settings.vibrate);
+    if (serverUrlInput) {
+      serverUrlInput.value = settings.serverUrl || "";
+    }
+  }
+
+  function saveSettings() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+    } catch (_) {}
+  }
+
+  loadSettings();
+
+  sensRange.addEventListener("input", () => {
+    settings.sensitivity = parseFloat(sensRange.value);
+    sensVal.textContent = settings.sensitivity.toFixed(1);
+    saveSettings();
+  });
+
+  scrollRange.addEventListener("input", () => {
+    settings.scrollSpeed = parseFloat(scrollRange.value);
+    scrollVal.textContent = settings.scrollSpeed.toFixed(1);
+    saveSettings();
+  });
+
+  accelToggle.addEventListener("change", () => {
+    settings.accel = accelToggle.checked;
+    saveSettings();
+  });
+
+  naturalScrollToggle.addEventListener("change", () => {
+    settings.naturalScroll = naturalScrollToggle.checked;
+    saveSettings();
+  });
+
+  vibrateToggle.addEventListener("change", () => {
+    settings.vibrate = vibrateToggle.checked;
+    saveSettings();
+  });
+
+  function haptic(ms = 12) {
+    if (settings.vibrate && navigator.vibrate) {
+      navigator.vibrate(ms);
+    }
+  }
+
+  let badgeTimer = null;
+  function showBadge(text) {
+    gestureBadge.textContent = text;
+    gestureBadge.classList.add("visible");
+    clearTimeout(badgeTimer);
+    badgeTimer = setTimeout(() => {
+      gestureBadge.classList.remove("visible");
+    }, 900);
+  }
+
+  // --- WebSocket ---
+  let ws = null;
+  let reconnectTimer = null;
+  let pingInterval = null;
+
+  function setStatus(state, text) {
+    statusDot.className = "status-dot " + state;
+    statusText.textContent = text;
+  }
+
+  function send(payload) {
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify(payload));
+    }
+  }
+
+  if (serverUrlInput) {
+    serverUrlInput.addEventListener("change", () => {
+      settings.serverUrl = serverUrlInput.value.trim();
+      saveSettings();
+    });
+  }
+
+  function buildWsUrl() {
+    const raw = (settings.serverUrl || "").trim();
+    if (!raw) {
+      const proto = location.protocol === "https:" ? "wss:" : "ws:";
+      return `${proto}//${location.host}/ws`;
+    }
+    let cleaned = raw.replace(/\/+$/, "");
+    if (cleaned.startsWith("https://")) {
+      return "wss://" + cleaned.slice(8) + "/ws";
+    }
+    if (cleaned.startsWith("http://")) {
+      return "ws://" + cleaned.slice(7) + "/ws";
+    }
+    if (cleaned.startsWith("wss://") || cleaned.startsWith("ws://")) {
+      return cleaned.endsWith("/ws") ? cleaned : cleaned + "/ws";
+    }
+    const proto = location.protocol === "https:" ? "wss:" : "ws:";
+    return `${proto}//${cleaned}/ws`;
+  }
+
+  function connect() {
+    clearTimeout(reconnectTimer);
+    clearInterval(pingInterval);
+    if (ws) {
+      try { ws.close(); } catch (_) {}
+    }
+
+    const url = buildWsUrl();
+    setStatus("", "Подключение...");
+    ws = new WebSocket(url);
+
+    ws.onopen = () => {
+      setStatus("connected", "Подключено");
+      send({ t: "ping", ts: performance.now() });
+      pingInterval = setInterval(() => {
+        send({ t: "ping", ts: performance.now() });
+      }, 3000);
+    };
+
+    ws.onmessage = (event) => {
+      try {
+        const msg = JSON.parse(event.data);
+        if (msg.t === "pong" && typeof msg.ts === "number") {
+          const rtt = Math.max(1, Math.round(performance.now() - msg.ts));
+          setStatus("connected", `Подключено • ${rtt} мс`);
+        }
+      } catch (_) {}
+    };
+
+    ws.onclose = () => {
+      clearInterval(pingInterval);
+      setStatus("disconnected", "Отключено");
+      reconnectTimer = setTimeout(connect, 1200);
+    };
+
+    ws.onerror = () => {
+      try { ws.close(); } catch (_) {}
+    };
+  }
+
+  connect();
+
+  // --- Drag Lock & Physical Mouse Buttons ---
+  let dragLocked = false;
+  dragLockBtn.addEventListener("click", () => {
+    dragLocked = !dragLocked;
+    dragLockBtn.classList.toggle("active", dragLocked);
+    send({ t: dragLocked ? "md" : "mu", b: "left" });
+    haptic(15);
+    showBadge(dragLocked ? "Drag Lock: ВКЛ" : "Drag Lock: ВЫКЛ");
+  });
+
+  function bindMouseButton(el, buttonName) {
+    let activePointerId = null;
+
+    el.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      if (activePointerId !== null) return;
+      activePointerId = e.pointerId;
+      el.setPointerCapture(e.pointerId);
+      el.classList.add("pressed");
+      send({ t: "md", b: buttonName });
+      haptic(10);
+    });
+
+    const release = (e) => {
+      if (activePointerId !== e.pointerId) return;
+      activePointerId = null;
+      el.classList.remove("pressed");
+      send({ t: "mu", b: buttonName });
+    };
+
+    el.addEventListener("pointerup", release);
+    el.addEventListener("pointercancel", release);
+  }
+
+  bindMouseButton(leftBtn, "left");
+  bindMouseButton(rightBtn, "right");
+
+  // --- Keyboard Panel ---
+  let prevInputValue = "";
+
+  if (keyboardBtn && keyboardBar && kbdInput) {
+    keyboardBtn.addEventListener("click", () => {
+      const isHidden = keyboardBar.classList.toggle("hidden");
+      keyboardBtn.classList.toggle("active", !isHidden);
+      if (!isHidden) {
+        kbdInput.focus();
+      } else {
+        kbdInput.blur();
+      }
+    });
+
+    const syncTextDiff = (nextValue) => {
+      let common = 0;
+      const minLen = Math.min(prevInputValue.length, nextValue.length);
+      while (common < minLen && prevInputValue[common] === nextValue[common]) {
+        common++;
+      }
+      const deleted = prevInputValue.length - common;
+      for (let i = 0; i < deleted; i++) {
+        send({ t: "key", k: "backspace" });
+      }
+      const added = nextValue.slice(common);
+      if (added) {
+        send({ t: "text", v: added });
+      }
+      prevInputValue = nextValue;
+    };
+
+    kbdInput.addEventListener("input", (e) => {
+      if (e.isComposing) return;
+      syncTextDiff(kbdInput.value);
+    });
+
+    kbdInput.addEventListener("compositionend", () => {
+      syncTextDiff(kbdInput.value);
+    });
+
+    kbdInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        send({ t: "key", k: "enter" });
+        kbdInput.value = "";
+        prevInputValue = "";
+      } else if (e.key === "Backspace" && kbdInput.value === "") {
+        send({ t: "key", k: "backspace" });
+      }
+    });
+
+    keyboardBar.addEventListener("click", (e) => {
+      const btn = e.target.closest(".kbd-key");
+      if (!btn) return;
+      haptic(8);
+      if (btn.dataset.key) {
+        send({ t: "key", k: btn.dataset.key });
+        if (btn.dataset.key === "enter") {
+          kbdInput.value = "";
+          prevInputValue = "";
+        }
+      } else if (btn.dataset.hk) {
+        send({ t: "hk", k: btn.dataset.hk });
+      }
+    });
+  }
+
+  // --- Fullscreen (Landscape) & Settings Modal ---
+  fullscreenBtn.addEventListener("click", async () => {
+    try {
+      if (!document.fullscreenElement) {
+        await document.documentElement.requestFullscreen();
+        if (screen.orientation && screen.orientation.lock) {
+          await screen.orientation.lock("landscape").catch(() => {});
+        }
+      } else {
+        if (screen.orientation && screen.orientation.unlock) {
+          screen.orientation.unlock();
+        }
+        await document.exitFullscreen();
+      }
+    } catch (_) {}
+  });
+
+  settingsBtn.addEventListener("click", () => {
+    settingsModal.classList.remove("hidden");
+  });
+
+  closeSettingsBtn.addEventListener("click", () => {
+    settingsModal.classList.add("hidden");
+  });
+
+  settingsModal.addEventListener("click", (e) => {
+    if (e.target === settingsModal) {
+      settingsModal.classList.add("hidden");
+    }
+  });
+
+  reconnectBtn.addEventListener("click", () => {
+    if (serverUrlInput) {
+      settings.serverUrl = serverUrlInput.value.trim();
+      saveSettings();
+    }
+    settingsModal.classList.add("hidden");
+    connect();
+  });
+
+  // --- Touchpad Gesture Engine (with rAF coalescing to eliminate lag) ---
+  let pendingMoveDx = 0;
+  let pendingMoveDy = 0;
+  let pendingScrollDx = 0;
+  let pendingScrollDy = 0;
+  let flushScheduled = false;
+
+  function flushMotion() {
+    flushScheduled = false;
+    if (Math.abs(pendingMoveDx) > 0.01 || Math.abs(pendingMoveDy) > 0.01) {
+      send({ t: "m", dx: pendingMoveDx, dy: pendingMoveDy });
+      pendingMoveDx = 0;
+      pendingMoveDy = 0;
+    }
+    if (Math.abs(pendingScrollDx) > 0.2 || Math.abs(pendingScrollDy) > 0.2) {
+      send({ t: "s", dx: pendingScrollDx, dy: pendingScrollDy });
+      pendingScrollDx = 0;
+      pendingScrollDy = 0;
+    }
+  }
+
+  function scheduleFlush() {
+    if (!flushScheduled) {
+      flushScheduled = true;
+      requestAnimationFrame(flushMotion);
+    }
+  }
+
+  function queueMove(dx, dy) {
+    pendingMoveDx += dx;
+    pendingMoveDy += dy;
+    scheduleFlush();
+  }
+
+  function queueScroll(dx, dy) {
+    pendingScrollDx += dx;
+    pendingScrollDy += dy;
+    scheduleFlush();
+  }
+
+  const prevTouches = new Map();
+  let gestureStartTime = 0;
+  let maxFingers = 0;
+  let totalMove = 0;
+
+  // Double-tap-and-drag state
+  let lastTapTime = 0;
+  let isDoubleTapDrag = false;
+
+  // 2-finger pinch vs scroll state
+  let twoFingerMode = null; // null | "scroll" | "pinch"
+  let pinchAccum = 0;
+  let twoFingerMoveAccum = 0;
+
+  // 3-finger swipe state
+  let threeFingerDx = 0;
+  let threeFingerDy = 0;
+  let threeFingerFired = false;
+
+  function syncPrevTouches(touches) {
+    prevTouches.clear();
+    for (let i = 0; i < touches.length; i++) {
+      const t = touches[i];
+      prevTouches.set(t.identifier, { x: t.clientX, y: t.clientY });
+    }
+  }
+
+  function distance(a, b) {
+    return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+  }
+
+  pad.addEventListener("touchstart", (e) => {
+    e.preventDefault();
+    const count = e.touches.length;
+
+    if (count === 1 && prevTouches.size === 0) {
+      gestureStartTime = performance.now();
+      maxFingers = 1;
+      totalMove = 0;
+      twoFingerMode = null;
+      pinchAccum = 0;
+      twoFingerMoveAccum = 0;
+      threeFingerDx = 0;
+      threeFingerDy = 0;
+      threeFingerFired = false;
+
+      if (performance.now() - lastTapTime < 240 && !dragLocked) {
+        isDoubleTapDrag = true;
+        send({ t: "md", b: "left" });
+        showBadge("Перетаскивание");
+      }
+    } else {
+      if (count > maxFingers) {
+        maxFingers = count;
+      }
+      if (isDoubleTapDrag) {
+        isDoubleTapDrag = false;
+        send({ t: "mu", b: "left" });
+      }
+      if (count === 2) {
+        twoFingerMode = null;
+        pinchAccum = 0;
+        twoFingerMoveAccum = 0;
+      } else if (count === 3) {
+        threeFingerDx = 0;
+        threeFingerDy = 0;
+        threeFingerFired = false;
+      }
+    }
+
+    syncPrevTouches(e.touches);
+  }, { passive: false });
+
+  pad.addEventListener("touchmove", (e) => {
+    e.preventDefault();
+    const count = e.touches.length;
+
+    if (count === 1) {
+      const t = e.touches[0];
+      const prev = prevTouches.get(t.identifier);
+      if (prev) {
+        const rawDx = t.clientX - prev.x;
+        const rawDy = t.clientY - prev.y;
+        const dist = Math.hypot(rawDx, rawDy);
+        totalMove += dist;
+
+        const gain = settings.accel
+          ? 1 + Math.min(dist * 0.045, 2.2)
+          : 1;
+        const dx = rawDx * settings.sensitivity * gain;
+        const dy = rawDy * settings.sensitivity * gain;
+
+        if (Math.abs(dx) > 0.01 || Math.abs(dy) > 0.01) {
+          queueMove(dx, dy);
+        }
+      }
+    } else if (count === 2) {
+      const t0 = e.touches[0];
+      const t1 = e.touches[1];
+      const p0 = prevTouches.get(t0.identifier);
+      const p1 = prevTouches.get(t1.identifier);
+
+      if (p0 && p1) {
+        const curCx = (t0.clientX + t1.clientX) / 2;
+        const curCy = (t0.clientY + t1.clientY) / 2;
+        const prevCx = (p0.x + p1.x) / 2;
+        const prevCy = (p0.y + p1.y) / 2;
+
+        const dcx = curCx - prevCx;
+        const dcy = curCy - prevCy;
+        totalMove += Math.hypot(dcx, dcy);
+
+        const prevDist = Math.hypot(p0.x - p1.x, p0.y - p1.y);
+        const curDist = distance(t0, t1);
+        const ddist = curDist - prevDist;
+
+        if (twoFingerMode === null) {
+          pinchAccum += Math.abs(ddist);
+          twoFingerMoveAccum += Math.hypot(dcx, dcy);
+          if (pinchAccum > 20 && pinchAccum > twoFingerMoveAccum * 1.15) {
+            twoFingerMode = "pinch";
+            showBadge("Масштаб");
+          } else if (twoFingerMoveAccum > 10) {
+            twoFingerMode = "scroll";
+          }
+        }
+
+        if (twoFingerMode === "pinch") {
+          const zoomDelta = ddist * 3.5;
+          if (Math.abs(zoomDelta) >= 1) {
+            send({ t: "z", d: zoomDelta });
+          }
+        } else {
+          const dir = settings.naturalScroll ? 1 : -1;
+          const factor = settings.scrollSpeed * 4.5 * dir;
+          const sdx = -dcx * factor;
+          const sdy = dcy * factor;
+          if (Math.abs(sdx) > 0.2 || Math.abs(sdy) > 0.2) {
+            queueScroll(sdx, sdy);
+          }
+        }
+      }
+    } else if (count === 3 && !threeFingerFired) {
+      let sumDx = 0;
+      let sumDy = 0;
+      let matched = 0;
+      for (let i = 0; i < 3; i++) {
+        const t = e.touches[i];
+        const p = prevTouches.get(t.identifier);
+        if (p) {
+          sumDx += t.clientX - p.x;
+          sumDy += t.clientY - p.y;
+          matched++;
+        }
+      }
+      if (matched > 0) {
+        threeFingerDx += sumDx / matched;
+        threeFingerDy += sumDy / matched;
+
+        if (Math.hypot(threeFingerDx, threeFingerDy) > 42) {
+          threeFingerFired = true;
+          haptic(18);
+          if (Math.abs(threeFingerDx) > Math.abs(threeFingerDy)) {
+            if (threeFingerDx > 0) {
+              send({ t: "g", n: "desktop_next" });
+              showBadge("Рабочий стол →");
+            } else {
+              send({ t: "g", n: "desktop_prev" });
+              showBadge("← Рабочий стол");
+            }
+          } else if (threeFingerDy < 0) {
+            send({ t: "g", n: "task_view" });
+            showBadge("Все окна (Win+Tab)");
+          } else {
+            send({ t: "g", n: "show_desktop" });
+            showBadge("Свернуть окна (Win+D)");
+          }
+        }
+      }
+    }
+
+    syncPrevTouches(e.touches);
+  }, { passive: false });
+
+  pad.addEventListener("touchend", (e) => {
+    e.preventDefault();
+    const remaining = e.touches.length;
+
+    if (remaining === 0) {
+      const duration = performance.now() - gestureStartTime;
+
+      if (isDoubleTapDrag) {
+        isDoubleTapDrag = false;
+        send({ t: "mu", b: "left" });
+        if (totalMove < 10 && duration < 200) {
+          // Fast double tap without drag -> double click
+          send({ t: "c", b: "left", d: false });
+          haptic(12);
+        }
+      } else if (duration < 230 && totalMove < 12) {
+        if (maxFingers === 1) {
+          send({ t: "c", b: "left", d: false });
+          lastTapTime = performance.now();
+          haptic(10);
+        } else if (maxFingers === 2) {
+          send({ t: "c", b: "right", d: false });
+          haptic(14);
+          showBadge("ПКМ");
+        }
+      }
+    }
+
+    syncPrevTouches(e.touches);
+  }, { passive: false });
+
+  pad.addEventListener("touchcancel", (e) => {
+    e.preventDefault();
+    if (isDoubleTapDrag) {
+      isDoubleTapDrag = false;
+      send({ t: "mu", b: "left" });
+    }
+    syncPrevTouches(e.touches);
+  }, { passive: false });
+
+  // --- Keep phone screen awake while touchpad is open ---
+  let wakeLock = null;
+  async function requestWakeLock() {
+    if (!("wakeLock" in navigator)) return;
+    try {
+      wakeLock = await navigator.wakeLock.request("screen");
+    } catch (_) {}
+  }
+
+  requestWakeLock();
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") {
+      requestWakeLock();
+    }
+  });
+
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("./sw.js").catch(() => {});
+  }
+})();

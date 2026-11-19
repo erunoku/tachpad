@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#0d1117">
+  <title>Phone Touchpad</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
+  <link rel="apple-touch-icon" href="./icon-192.png">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="status-pill" id="statusPill">
+        <span class="status-dot" id="statusDot"></span>
+        <span id="statusText">Подключение...</span>
+      </div>
+      <div class="topbar-actions">
+        <button class="icon-btn" id="keyboardBtn" type="button" title="Клавиатура">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="2" y="5" width="20" height="14" rx="2"/>
+            <path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M10 13h.01M14 13h.01M18 13h.01M8 16h8"/>
+          </svg>
+        </button>
+        <button class="icon-btn" id="dragLockBtn" type="button" title="Удержание ЛКМ (Drag Lock)">
+          <span class="btn-label">Drag</span>
+        </button>
+        <button class="icon-btn" id="fullscreenBtn" type="button" title="На весь экран (Горизонтально)">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/>
+          </svg>
+        </button>
+        <button class="icon-btn" id="settingsBtn" type="button" title="Настройки">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="3"/>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.02 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <section class="keyboard-bar hidden" id="keyboardBar">
+      <div class="kbd-input-row">
+        <input type="text" id="kbdInput" class="kbd-input" placeholder="Введите текст (любой язык)..." autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+        <button class="kbd-key" data-key="backspace" type="button">⌫</button>
+        <button class="kbd-key" data-key="enter" type="button">Enter</button>
+      </div>
+      <div class="kbd-quick-row">
+        <button class="kbd-key" data-key="escape" type="button">Esc</button>
+        <button class="kbd-key" data-key="tab" type="button">Tab</button>
+        <button class="kbd-key" data-key="left" type="button">←</button>
+        <button class="kbd-key" data-key="up" type="button">↑</button>
+        <button class="kbd-key" data-key="down" type="button">↓</button>
+        <button class="kbd-key" data-key="right" type="button">→</button>
+        <button class="kbd-key" data-hk="copy" type="button">Ctrl+C</button>
+        <button class="kbd-key" data-hk="paste" type="button">Ctrl+V</button>
+        <button class="kbd-key" data-hk="alt_tab" type="button">Alt+Tab</button>
+      </div>
+    </section>
+
+    <main class="pad" id="pad">
+      <div class="gesture-badge" id="gestureBadge"></div>
+    </main>
+
+    <footer class="buttons-row">
+      <button class="mouse-btn" id="leftBtn" type="button">ЛКМ</button>
+      <button class="mouse-btn" id="rightBtn" type="button">ПКМ</button>
+    </footer>
+  </div>
+
+  <div class="modal-backdrop hidden" id="settingsModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h2>Настройки тачпада</h2>
+        <button class="icon-btn" id="closeSettingsBtn" type="button">✕</button>
+      </div>
+      <div class="modal-body">
+        <label class="setting-item">
+          <div class="setting-row">
+            <span>Чувствительность</span>
+            <strong id="sensVal">1.6</strong>
+          </div>
+          <input type="range" id="sensRange" min="0.5" max="4.0" step="0.1" value="1.6">
+        </label>
+
+        <label class="setting-item">
+          <div class="setting-row">
+            <span>Скорость скролла</span>
+            <strong id="scrollVal">1.2</strong>
+          </div>
+          <input type="range" id="scrollRange" min="0.4" max="3.0" step="0.1" value="1.2">
+        </label>
+
+        <label class="setting-toggle">
+          <span>Ускорение курсора</span>
+          <input type="checkbox" id="accelToggle" checked>
+        </label>
+
+        <label class="setting-toggle">
+          <span>Естественный скролл</span>
+          <input type="checkbox" id="naturalScrollToggle" checked>
+        </label>
+
+        <label class="setting-toggle">
+          <span>Виброотклик при кликах</span>
+          <input type="checkbox" id="vibrateToggle" checked>
+        </label>
+
+        <label class="setting-item">
+          <span>Адрес сервера (если открыто с GitHub)</span>
+          <input type="text" id="serverUrlInput" class="kbd-input" placeholder="Например: https://ersu-comp.taileed6f4.ts.net">
+        </label>
+
+        <button class="reconnect-btn" id="reconnectBtn" type="button">Переподключить WebSocket</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
