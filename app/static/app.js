@@ -496,22 +496,24 @@
         if (twoFingerMode === null) {
           pinchAccum += Math.abs(ddist);
           twoFingerMoveAccum += Math.hypot(dcx, dcy);
-          if (pinchAccum > 20 && pinchAccum > twoFingerMoveAccum * 1.15) {
+          if (pinchAccum > 26 && pinchAccum > twoFingerMoveAccum * 1.4) {
             twoFingerMode = "pinch";
             showBadge("Масштаб");
-          } else if (twoFingerMoveAccum > 10) {
+          } else if (twoFingerMoveAccum > 4) {
             twoFingerMode = "scroll";
           }
         }
 
         if (twoFingerMode === "pinch") {
-          const zoomDelta = ddist * 3.5;
+          const zoomDelta = ddist * 4.0;
           if (Math.abs(zoomDelta) >= 1) {
             send({ t: "z", d: zoomDelta });
           }
         } else {
           const dir = settings.naturalScroll ? 1 : -1;
-          const factor = settings.scrollSpeed * 4.5 * dir;
+          const speed = Math.hypot(dcx, dcy);
+          const scrollBoost = 1 + Math.min(speed * 0.03, 1.5);
+          const factor = settings.scrollSpeed * 10.0 * scrollBoost * dir;
           const sdx = -dcx * factor;
           const sdy = dcy * factor;
           if (Math.abs(sdx) > 0.2 || Math.abs(sdy) > 0.2) {
