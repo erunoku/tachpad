@@ -36,56 +36,6 @@ def get_local_ip() -> str:
         sock.close()
 
 
-def _find_tailscale_exe() -> str | None:
-    """Locate the Tailscale CLI binary if installed."""
-    candidates = [
-        "tailscale",
-        r"C:\Program Files\Tailscale\tailscale.exe",
-        r"C:\Program Files (x86)\Tailscale\tailscale.exe",
-    ]
-    for exe in candidates:
-        try:
-            res = subprocess.run([exe, "version"], capture_output=True, text=True, timeout=1.0)
-            if res.returncode == 0:
-                return exe
-        except (OSError, subprocess.SubprocessError):
-            continue
-    return None
-
-
-def get_tailscale_ip() -> str | None:
-    """Return the machine's Tailscale IPv4 address if Tailscale is running."""
-    exe = _find_tailscale_exe()
-    if not exe:
-        return None
-    try:
-        res = subprocess.run([exe, "ip", "-4"], capture_output=True, text=True, timeout=1.5)
-        if res.returncode == 0:
-            lines = res.stdout.strip().splitlines()
-            if lines:
-                return lines[0].strip()
-    except (OSError, subprocess.SubprocessError):
-        pass
-    return None
-
-
-def get_tailscale_serve_url() -> str | None:
-    """Return the permanent HTTPS URL from `tailscale serve status` if configured."""
-    exe = _find_tailscale_exe()
-    if not exe:
-        return None
-    try:
-        res = subprocess.run([exe, "serve", "status"], capture_output=True, text=True, timeout=1.5)
-        if res.returncode == 0:
-            for line in res.stdout.splitlines():
-                stripped = line.strip()
-                if stripped.startswith("https://"):
-                    return stripped.split()[0]
-    except (OSError, subprocess.SubprocessError):
-        pass
-    return None
-
-
 def get_bluetooth_ip() -> str | None:
     """Return the IPv4 address of the Bluetooth PAN network adapter if connected."""
     try:
@@ -112,19 +62,11 @@ def get_bluetooth_ip() -> str | None:
 def print_banner(
     url: str,
     bluetooth_url: str | None = None,
-    tailscale_url: str | None = None,
-    tailscale_https_url: str | None = None,
 ) -> None:
-    """Print connection URL(s) and an optional ASCII QR code to the terminal."""
+    """Print connection URL(s) to the terminal."""
     print("\n" + "=" * 56)
     print("  Phone Touchpad Server")
     print("=" * 56)
-    if tailscale_https_url:
-        print("  ПОСТОЯННАЯ ССЫЛКА (работает везде + установка PWA):")
-        print(f"  -> {tailscale_https_url}")
-    if tailscale_url:
-        print("  Постоянный IP Tailscale (из любой сети):")
-        print(f"  -> {tailscale_url}")
     print("  По Wi-Fi (в одной сети):")
     print(f"  -> {url}")
     if bluetooth_url:
@@ -149,10 +91,7 @@ def main() -> None:
     url = f"http://{ip}:{args.port}"
     bt_ip = get_bluetooth_ip()
     bt_url = f"http://{bt_ip}:{args.port}" if bt_ip else None
-    ts_ip = get_tailscale_ip()
-    ts_url = f"http://{ts_ip}:{args.port}" if ts_ip else None
-    ts_https_url = get_tailscale_serve_url()
-    print_banner(url, bt_url, ts_url, ts_https_url)
+    print_banner(url, bt_url)
 
     uvicorn.run(
         "app.server:app",

@@ -131,18 +131,11 @@
     });
   }
 
-  const DEFAULT_GITHUB_SERVER = "https://ersu-comp.taileed6f4.ts.net";
+  const RAW_SERVER_JSON_URL =
+    "https://raw.githubusercontent.com/ersultansadykaliev/tachpad/main/app/static/server.json";
 
-  function buildWsUrl() {
-    let raw = (settings.serverUrl || "").trim();
-    if (!raw && location.hostname.endsWith("github.io")) {
-      raw = DEFAULT_GITHUB_SERVER;
-    }
-    if (!raw) {
-      const proto = location.protocol === "https:" ? "wss:" : "ws:";
-      return `${proto}//${location.host}/ws`;
-    }
-    let cleaned = raw.replace(/\/+$/, "");
+  function toWsUrl(raw) {
+    let cleaned = raw.trim().replace(/\/+$/, "");
     if (cleaned.startsWith("https://")) {
       return "wss://" + cleaned.slice(8) + "/ws";
     }
@@ -156,15 +149,41 @@
     return `${proto}//${cleaned}/ws`;
   }
 
-  function connect() {
+  async function resolveWsUrl() {
+    const manual = (settings.serverUrl || "").trim();
+    if (manual) {
+      return toWsUrl(manual);
+    }
+    if (location.hostname.endsWith("github.io")) {
+      try {
+        const res = await fetch(`${RAW_SERVER_JSON_URL}?t=${Date.now()}`, { cache: "no-store" });
+        if (res.ok) {
+          const data = await res.json();
+          if (data && typeof data.url === "string" && data.url.trim()) {
+            return toWsUrl(data.url);
+          }
+        }
+      } catch (_) {}
+      return null;
+    }
+    const proto = location.protocol === "https:" ? "wss:" : "ws:";
+    return `${proto}//${location.host}/ws`;
+  }
+
+  async function connect() {
     clearTimeout(reconnectTimer);
     clearInterval(pingInterval);
     if (ws) {
       try { ws.close(); } catch (_) {}
     }
 
-    const url = buildWsUrl();
     setStatus("", "Подключение...");
+    const url = await resolveWsUrl();
+    if (!url) {
+      setStatus("disconnected", "Сервер не запущен");
+      reconnectTimer = setTimeout(connect, 3000);
+      return;
+    }
     ws = new WebSocket(url);
 
     ws.onopen = () => {
