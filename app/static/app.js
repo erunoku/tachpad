@@ -131,8 +131,13 @@
     });
   }
 
+  const DEFAULT_GITHUB_SERVER = "https://ersu-comp.taileed6f4.ts.net";
+
   function buildWsUrl() {
-    const raw = (settings.serverUrl || "").trim();
+    let raw = (settings.serverUrl || "").trim();
+    if (!raw && location.hostname.endsWith("github.io")) {
+      raw = DEFAULT_GITHUB_SERVER;
+    }
     if (!raw) {
       const proto = location.protocol === "https:" ? "wss:" : "ws:";
       return `${proto}//${location.host}/ws`;
