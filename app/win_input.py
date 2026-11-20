@@ -353,6 +353,7 @@ class WinInputController:
             "media_next": VK_MEDIA_NEXT_TRACK,
             "media_prev": VK_MEDIA_PREV_TRACK,
             "media_play": VK_MEDIA_PLAY_PAUSE,
+            **{f"f{i}": 0x6F + i for i in range(1, 13)},
         }
         vk = mapping.get(name)
         if vk is None:

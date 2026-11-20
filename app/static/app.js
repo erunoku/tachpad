@@ -258,8 +258,20 @@
   if (keyboardBtn && keyboardBar) {
     let kbdLang = "en"; // "en" | "ru"
     let kbdShift = false;
+    let kbdCaps = false;
     let kbdFn = false;
+    let lastShiftTap = 0;
     const activeMods = new Set(); // "ctrl" | "alt" | "win"
+    const REPEAT_KEYS = new Set(["backspace", "space", "delete", "left", "up", "down", "right"]);
+    let repeatDelayTimer = null;
+    let repeatTickTimer = null;
+
+    function stopKeyRepeat() {
+      clearTimeout(repeatDelayTimer);
+      clearInterval(repeatTickTimer);
+      repeatDelayTimer = null;
+      repeatTickTimer = null;
+    }
 
     const LAYOUTS = {
       en: [
@@ -361,23 +373,28 @@
           btn.type = "button";
           btn.className = "lk-key" + (def.cls ? " " + def.cls : "");
 
+          const upper = kbdShift || kbdCaps;
           let text = def.label;
           if (typeof item === "string") {
-            text = kbdShift ? item.toUpperCase() : item;
+            text = upper ? item.toUpperCase() : item;
           } else if (def.shift && kbdShift) {
             text = def.shift;
           }
           if (def.action === "lang") {
             text = kbdLang.toUpperCase();
           }
+          if (def.action === "shift" && kbdCaps) {
+            text = "CAPS";
+          }
           btn.textContent = text;
 
-          if (def.action === "shift" && kbdShift) btn.classList.add("active");
+          if (def.action === "shift" && (kbdShift || kbdCaps)) btn.classList.add("active");
           if (def.action === "fn" && kbdFn) btn.classList.add("active");
           if (def.mod && activeMods.has(def.mod)) btn.classList.add("active");
 
           btn.addEventListener("pointerdown", (e) => {
             e.preventDefault();
+            stopKeyRepeat();
             haptic(8);
 
             if (def.action === "lang") {
@@ -386,7 +403,17 @@
               return;
             }
             if (def.action === "shift") {
-              kbdShift = !kbdShift;
+              const now = performance.now();
+              if (kbdCaps) {
+                kbdCaps = false;
+                kbdShift = false;
+              } else if (now - lastShiftTap < 350) {
+                kbdCaps = true;
+                kbdShift = false;
+              } else {
+                kbdShift = !kbdShift;
+              }
+              lastShiftTap = now;
               renderKeyboard();
               return;
             }
@@ -396,7 +423,10 @@
               return;
             }
             if (def.mod) {
-              if (activeMods.has(def.mod)) {
+              if (def.mod === "win" && activeMods.has("win") && activeMods.size === 1) {
+                activeMods.delete("win");
+                send({ t: "key", k: "win" });
+              } else if (activeMods.has(def.mod)) {
                 activeMods.delete(def.mod);
               } else {
                 activeMods.add(def.mod);
@@ -415,6 +445,13 @@
               renderKeyboard();
             } else if (def.code) {
               send({ t: "key", k: def.code });
+              if (REPEAT_KEYS.has(def.code)) {
+                repeatDelayTimer = setTimeout(() => {
+                  repeatTickTimer = setInterval(() => {
+                    send({ t: "key", k: def.code });
+                  }, 55);
+                }, 380);
+              }
             } else {
               send({ t: "text", v: keyToSend });
               if (kbdShift) {
@@ -423,6 +460,10 @@
               }
             }
           });
+
+          btn.addEventListener("pointerup", stopKeyRepeat);
+          btn.addEventListener("pointercancel", stopKeyRepeat);
+          btn.addEventListener("pointerleave", stopKeyRepeat);
 
           rowEl.appendChild(btn);
         }
