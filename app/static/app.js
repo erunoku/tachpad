@@ -6,6 +6,8 @@
   const statusText = document.getElementById("statusText");
   const gestureBadge = document.getElementById("gestureBadge");
   const dragLockBtn = document.getElementById("dragLockBtn");
+  const mediaBtn = document.getElementById("mediaBtn");
+  const mediaBar = document.getElementById("mediaBar");
   const keyboardBtn = document.getElementById("keyboardBtn");
   const keyboardBar = document.getElementById("keyboardBar");
   const kbdInput = document.getElementById("kbdInput");
@@ -227,6 +229,20 @@
     showBadge(dragLocked ? "Drag Lock: ВКЛ" : "Drag Lock: ВЫКЛ");
   });
 
+  if (mediaBtn && mediaBar) {
+    mediaBtn.addEventListener("click", () => {
+      const isHidden = mediaBar.classList.toggle("hidden");
+      mediaBtn.classList.toggle("active", !isHidden);
+    });
+
+    mediaBar.addEventListener("click", (e) => {
+      const btn = e.target.closest(".kbd-key");
+      if (!btn || !btn.dataset.key) return;
+      haptic(10);
+      send({ t: "key", k: btn.dataset.key });
+    });
+  }
+
   function bindMouseButton(el, buttonName) {
     let activePointerId = null;
 
@@ -406,9 +422,10 @@
   let maxFingers = 0;
   let totalMove = 0;
 
-  // Double-tap-and-drag state
+  // Double-tap-and-drag & edge scroll state
   let lastTapTime = 0;
   let isDoubleTapDrag = false;
+  let isEdgeScroll = false;
 
   // 2-finger pinch vs scroll state
   let twoFingerMode = null; // null | "scroll" | "pinch"
@@ -447,12 +464,16 @@
       threeFingerDy = 0;
       threeFingerFired = false;
 
-      if (performance.now() - lastTapTime < 240 && !dragLocked) {
+      const rect = pad.getBoundingClientRect();
+      isEdgeScroll = e.touches[0].clientX >= rect.right - 26;
+
+      if (!isEdgeScroll && performance.now() - lastTapTime < 240 && !dragLocked) {
         isDoubleTapDrag = true;
         send({ t: "md", b: "left" });
         showBadge("Перетаскивание");
       }
     } else {
+      isEdgeScroll = false;
       if (count > maxFingers) {
         maxFingers = count;
       }
@@ -487,14 +508,22 @@
         const dist = Math.hypot(rawDx, rawDy);
         totalMove += dist;
 
-        const gain = settings.accel
-          ? 1 + Math.min(dist * 0.045, 2.2)
-          : 1;
-        const dx = rawDx * settings.sensitivity * gain;
-        const dy = rawDy * settings.sensitivity * gain;
+        if (isEdgeScroll) {
+          const dir = settings.naturalScroll ? 1 : -1;
+          const sdy = rawDy * settings.scrollSpeed * 10.0 * dir;
+          if (Math.abs(sdy) > 0.2) {
+            queueScroll(0, sdy);
+          }
+        } else {
+          const gain = settings.accel
+            ? 1 + Math.min(dist * 0.045, 2.2)
+            : 1;
+          const dx = rawDx * settings.sensitivity * gain;
+          const dy = rawDy * settings.sensitivity * gain;
 
-        if (Math.abs(dx) > 0.01 || Math.abs(dy) > 0.01) {
-          queueMove(dx, dy);
+          if (Math.abs(dx) > 0.01 || Math.abs(dy) > 0.01) {
+            queueMove(dx, dy);
+          }
         }
       }
     } else if (count === 2) {
@@ -611,8 +640,13 @@
           send({ t: "c", b: "right", d: false });
           haptic(14);
           showBadge("ПКМ");
+        } else if (maxFingers === 3) {
+          send({ t: "c", b: "middle", d: false });
+          haptic(16);
+          showBadge("СКМ");
         }
       }
+      isEdgeScroll = false;
     }
 
     syncPrevTouches(e.touches);

@@ -363,3 +363,31 @@ html, body {
     height: 46px;
   }
 }
+
+/* Media Bar */
+.media-bar {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.media-bar.hidden {
+  display: none;
+}
+
+/* Edge Scroll Indicator */
+.edge-scroll-indicator {
+  position: absolute;
+  top: 16%;
+  right: 5px;
+  width: 3px;
+  height: 68%;
+  border-radius: 999px;
+  background: rgba(125, 133, 144, 0.22);
+  pointer-events: none;
+}

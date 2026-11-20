@@ -20,6 +20,13 @@
         <span id="statusText">Подключение...</span>
       </div>
       <div class="topbar-actions">
+        <button class="icon-btn" id="mediaBtn" type="button" title="Медиа и громкость">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+          </svg>
+        </button>
         <button class="icon-btn" id="keyboardBtn" type="button" title="Клавиатура">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
             <rect x="2" y="5" width="20" height="14" rx="2"/>
@@ -43,6 +50,15 @@
       </div>
     </header>
 
+    <section class="media-bar hidden" id="mediaBar">
+      <button class="kbd-key" data-key="vol_mute" type="button">🔇</button>
+      <button class="kbd-key" data-key="vol_down" type="button">🔉 −</button>
+      <button class="kbd-key" data-key="vol_up" type="button">🔊 +</button>
+      <button class="kbd-key" data-key="media_prev" type="button">⏮</button>
+      <button class="kbd-key" data-key="media_play" type="button">⏯</button>
+      <button class="kbd-key" data-key="media_next" type="button">⏭</button>
+    </section>
+
     <section class="keyboard-bar hidden" id="keyboardBar">
       <div class="kbd-input-row">
         <input type="text" id="kbdInput" class="kbd-input" placeholder="Введите текст (любой язык)..." autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
@@ -52,17 +68,22 @@
       <div class="kbd-quick-row">
         <button class="kbd-key" data-key="escape" type="button">Esc</button>
         <button class="kbd-key" data-key="tab" type="button">Tab</button>
+        <button class="kbd-key" data-key="win" type="button">Win</button>
+        <button class="kbd-key" data-key="delete" type="button">Del</button>
         <button class="kbd-key" data-key="left" type="button">←</button>
         <button class="kbd-key" data-key="up" type="button">↑</button>
         <button class="kbd-key" data-key="down" type="button">↓</button>
         <button class="kbd-key" data-key="right" type="button">→</button>
         <button class="kbd-key" data-hk="copy" type="button">Ctrl+C</button>
         <button class="kbd-key" data-hk="paste" type="button">Ctrl+V</button>
+        <button class="kbd-key" data-hk="undo" type="button">Ctrl+Z</button>
+        <button class="kbd-key" data-hk="select_all" type="button">Ctrl+A</button>
         <button class="kbd-key" data-hk="alt_tab" type="button">Alt+Tab</button>
       </div>
     </section>
 
     <main class="pad" id="pad">
+      <div class="edge-scroll-indicator"></div>
       <div class="gesture-badge" id="gestureBadge"></div>
     </main>
 

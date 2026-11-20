@@ -79,6 +79,13 @@ def print_banner(
     print()
 
 
+def _is_port_in_use(port: int) -> bool:
+    """Return True if something is already listening on 127.0.0.1:port."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.settimeout(0.4)
+        return s.connect_ex(("127.0.0.1", port)) == 0
+
+
 def main() -> None:
     headless = _ensure_stdio_for_background()
 
@@ -92,6 +99,11 @@ def main() -> None:
     bt_ip = get_bluetooth_ip()
     bt_url = f"http://{bt_ip}:{args.port}" if bt_ip else None
     print_banner(url, bt_url)
+
+    if _is_port_in_use(args.port):
+        print(f"  [OK] Сервер уже запущен в фоне на порту {args.port}!")
+        print(f"  Просто открой на телефоне: {url}\n")
+        return
 
     uvicorn.run(
         "app.server:app",

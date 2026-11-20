@@ -46,8 +46,27 @@ VK_D = 0x44
 VK_V = 0x56
 VK_Z = 0x5A
 VK_LWIN = 0x5B
+VK_VOLUME_MUTE = 0xAD
+VK_VOLUME_DOWN = 0xAE
+VK_VOLUME_UP = 0xAF
+VK_MEDIA_NEXT_TRACK = 0xB0
+VK_MEDIA_PREV_TRACK = 0xB1
+VK_MEDIA_PLAY_PAUSE = 0xB3
 
-EXTENDED_VKS = {VK_LEFT, VK_UP, VK_RIGHT, VK_DOWN, VK_DELETE, VK_LWIN}
+EXTENDED_VKS = {
+    VK_LEFT,
+    VK_UP,
+    VK_RIGHT,
+    VK_DOWN,
+    VK_DELETE,
+    VK_LWIN,
+    VK_VOLUME_MUTE,
+    VK_VOLUME_DOWN,
+    VK_VOLUME_UP,
+    VK_MEDIA_NEXT_TRACK,
+    VK_MEDIA_PREV_TRACK,
+    VK_MEDIA_PLAY_PAUSE,
+}
 
 WHEEL_DELTA = 120
 
@@ -327,6 +346,12 @@ class WinInputController:
             "right": VK_RIGHT,
             "down": VK_DOWN,
             "win": VK_LWIN,
+            "vol_mute": VK_VOLUME_MUTE,
+            "vol_down": VK_VOLUME_DOWN,
+            "vol_up": VK_VOLUME_UP,
+            "media_next": VK_MEDIA_NEXT_TRACK,
+            "media_prev": VK_MEDIA_PREV_TRACK,
+            "media_play": VK_MEDIA_PLAY_PAUSE,
         }
         vk = mapping.get(name)
         if vk is None:

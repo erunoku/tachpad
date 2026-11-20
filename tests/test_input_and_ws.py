@@ -107,7 +107,9 @@ def test_keyboard_text_and_keys() -> None:
 
     recorded.clear()
     assert ctrl.tap_key("enter") is True
-    assert len(recorded) == 2
+    assert ctrl.tap_key("vol_up") is True
+    assert ctrl.tap_key("media_play") is True
+    assert len(recorded) == 6
     assert ctrl.tap_key("nonexistent") is False
 
     recorded.clear()
