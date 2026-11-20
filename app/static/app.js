@@ -576,6 +576,7 @@
   // 2-finger pinch vs scroll state
   let twoFingerMode = null; // null | "scroll" | "pinch"
   let pinchAccum = 0;
+  let pinchStepAccum = 0;
   let twoFingerMoveAccum = 0;
 
   // 3-finger swipe state
@@ -630,6 +631,7 @@
       if (count === 2) {
         twoFingerMode = null;
         pinchAccum = 0;
+        pinchStepAccum = 0;
         twoFingerMoveAccum = 0;
       } else if (count === 3) {
         threeFingerDx = 0;
@@ -693,22 +695,27 @@
         const ddist = curDist - prevDist;
 
         if (twoFingerMode === null) {
-          pinchAccum += Math.abs(ddist);
+          pinchAccum += ddist;
           twoFingerMoveAccum += Math.hypot(dcx, dcy);
-          if (pinchAccum > 26 && pinchAccum > twoFingerMoveAccum * 1.4) {
+          const absPinch = Math.abs(pinchAccum);
+          if (absPinch > 16 && absPinch > twoFingerMoveAccum * 1.05) {
             twoFingerMode = "pinch";
+            pinchStepAccum = pinchAccum;
             showBadge("Масштаб");
-          } else if (twoFingerMoveAccum > 4) {
+          } else if (twoFingerMoveAccum > 14 && twoFingerMoveAccum > absPinch * 1.1) {
             twoFingerMode = "scroll";
           }
         }
 
         if (twoFingerMode === "pinch") {
-          const zoomDelta = ddist * 4.0;
-          if (Math.abs(zoomDelta) >= 1) {
-            send({ t: "z", d: zoomDelta });
+          pinchStepAccum += ddist;
+          const stepPx = 18;
+          while (Math.abs(pinchStepAccum) >= stepPx) {
+            const dirSign = pinchStepAccum > 0 ? 1 : -1;
+            send({ t: "z", d: dirSign * 120 });
+            pinchStepAccum -= dirSign * stepPx;
           }
-        } else {
+        } else if (twoFingerMode === "scroll") {
           const dir = settings.naturalScroll ? 1 : -1;
           const speed = Math.hypot(dcx, dcy);
           const scrollBoost = 1 + Math.min(speed * 0.03, 1.5);
@@ -737,7 +744,7 @@
         threeFingerDx += sumDx / matched;
         threeFingerDy += sumDy / matched;
 
-        if (Math.hypot(threeFingerDx, threeFingerDy) > 42) {
+        if (Math.hypot(threeFingerDx, threeFingerDy) > 32) {
           threeFingerFired = true;
           haptic(18);
           if (Math.abs(threeFingerDx) > Math.abs(threeFingerDy)) {
