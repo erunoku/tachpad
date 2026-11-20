@@ -44,6 +44,9 @@ def _dispatch_message(controller: WinInputController, msg: dict[str, Any]) -> di
         controller.tap_key(str(msg.get("k", "")))
     elif msg_type == "hk":
         controller.shortcut(str(msg.get("k", "")))
+    elif msg_type == "combo":
+        mods = msg.get("m") or []
+        controller.key_combo([str(x) for x in mods], str(msg.get("k", "")))
     elif msg_type == "ping":
         return {"t": "pong", "ts": msg.get("ts")}
     return None

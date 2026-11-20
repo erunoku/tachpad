@@ -117,6 +117,13 @@ def test_keyboard_text_and_keys() -> None:
     assert len(recorded) == 4
     assert ctrl.shortcut("nonexistent") is False
 
+    recorded.clear()
+    assert ctrl.key_combo(["ctrl"], "с") is True  # Russian 'с' maps to 'C' for Ctrl+C
+    assert [e.ki.wVk for e in recorded] == [VK_CONTROL, ord("C"), ord("C"), VK_CONTROL]
+    recorded.clear()
+    assert ctrl.key_combo(["alt"], "f4") is True
+    assert len(recorded) == 4
+
 
 def test_websocket_dispatch_and_disconnect_cleanup() -> None:
     recorded: list[INPUT] = []

@@ -31,6 +31,7 @@ KEYEVENTF_UNICODE = 0x0004
 VK_BACK = 0x08
 VK_TAB = 0x09
 VK_RETURN = 0x0D
+VK_SHIFT = 0x10
 VK_CONTROL = 0x11
 VK_MENU = 0x12  # Alt
 VK_ESCAPE = 0x1B
@@ -372,4 +373,66 @@ class WinInputController:
         if not combo:
             return False
         self.hotkey(combo)
+        return True
+
+    def key_combo(self, modifiers: list[str], key: str) -> bool:
+        """Press optional modifiers (ctrl, alt, shift, win) with a key or character."""
+        if not key:
+            return False
+
+        mod_map: dict[str, int] = {
+            "ctrl": VK_CONTROL,
+            "alt": VK_MENU,
+            "shift": VK_SHIFT,
+            "win": VK_LWIN,
+        }
+        mod_vks = [mod_map[m] for m in modifiers if m in mod_map]
+
+        special_vks: dict[str, int] = {
+            "backspace": VK_BACK,
+            "enter": VK_RETURN,
+            "escape": VK_ESCAPE,
+            "esc": VK_ESCAPE,
+            "tab": VK_TAB,
+            "space": VK_SPACE,
+            "delete": VK_DELETE,
+            "del": VK_DELETE,
+            "left": VK_LEFT,
+            "up": VK_UP,
+            "right": VK_RIGHT,
+            "down": VK_DOWN,
+            "win": VK_LWIN,
+            **{f"f{i}": 0x6F + i for i in range(1, 13)},
+        }
+
+        lower = key.lower()
+        if lower in special_vks:
+            self.hotkey([*mod_vks, special_vks[lower]])
+            return True
+
+        # No modifiers (or only shift already baked into char): type Unicode directly
+        if not mod_vks:
+            self.type_text(key)
+            return True
+
+        ru_to_en = {
+            "й": "q", "ц": "w", "у": "e", "к": "r", "е": "t", "н": "y", "г": "u",
+            "ш": "i", "щ": "o", "з": "p", "х": "[", "ъ": "]", "ф": "a", "ы": "s",
+            "в": "d", "а": "f", "п": "g", "р": "h", "о": "j", "л": "k", "д": "l",
+            "ж": ";", "э": "'", "я": "z", "ч": "x", "с": "c", "м": "v", "и": "b",
+            "т": "n", "ь": "m", "б": ",", "ю": ".", "ё": "`",
+        }
+        mapped = ru_to_en.get(lower, lower)
+        oem_vks = {
+            "-": 0xBD, "=": 0xBB, "[": 0xDB, "]": 0xDD, "\\": 0xDC,
+            ";": 0xBA, "'": 0xDE, ",": 0xBC, ".": 0xBE, "/": 0xBF, "`": 0xC0,
+        }
+        if len(mapped) == 1 and ("a" <= mapped <= "z" or "0" <= mapped <= "9"):
+            vk = ord(mapped.upper())
+        elif mapped in oem_vks:
+            vk = oem_vks[mapped]
+        else:
+            return False
+
+        self.hotkey([*mod_vks, vk])
         return True

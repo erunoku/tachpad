@@ -10,7 +10,6 @@
   const mediaBar = document.getElementById("mediaBar");
   const keyboardBtn = document.getElementById("keyboardBtn");
   const keyboardBar = document.getElementById("keyboardBar");
-  const kbdInput = document.getElementById("kbdInput");
   const fullscreenBtn = document.getElementById("fullscreenBtn");
   const settingsBtn = document.getElementById("settingsBtn");
   const settingsModal = document.getElementById("settingsModal");
@@ -270,70 +269,187 @@
   bindMouseButton(leftBtn, "left");
   bindMouseButton(rightBtn, "right");
 
-  // --- Keyboard Panel ---
-  let prevInputValue = "";
+  // --- Built-in Mini Laptop Keyboard ---
+  if (keyboardBtn && keyboardBar) {
+    let kbdLang = "en"; // "en" | "ru"
+    let kbdShift = false;
+    let kbdFn = false;
+    const activeMods = new Set(); // "ctrl" | "alt" | "win"
 
-  if (keyboardBtn && keyboardBar && kbdInput) {
+    const LAYOUTS = {
+      en: [
+        [
+          { label: "Esc", code: "escape", cls: "mod" },
+          { label: "1", shift: "!" }, { label: "2", shift: "@" }, { label: "3", shift: "#" },
+          { label: "4", shift: "$" }, { label: "5", shift: "%" }, { label: "6", shift: "^" },
+          { label: "7", shift: "&" }, { label: "8", shift: "*" }, { label: "9", shift: "(" },
+          { label: "0", shift: ")" }, { label: "-", shift: "_" }, { label: "=", shift: "+" },
+          { label: "⌫", code: "backspace", cls: "wide" },
+        ],
+        [
+          { label: "Tab", code: "tab", cls: "mod" },
+          "q", "w", "e", "r", "t", "y", "u", "i", "o", "p",
+          { label: "[", shift: "{" }, { label: "]", shift: "}" },
+          { label: "Del", code: "delete", cls: "mod" },
+        ],
+        [
+          { label: "RU/EN", action: "lang", cls: "wide mod" },
+          "a", "s", "d", "f", "g", "h", "j", "k", "l",
+          { label: ";", shift: ":" }, { label: "'", shift: '"' },
+          { label: "Enter", code: "enter", cls: "wide" },
+        ],
+        [
+          { label: "Shift", action: "shift", cls: "wide mod" },
+          "z", "x", "c", "v", "b", "n", "m",
+          { label: ",", shift: "<" }, { label: ".", shift: ">" }, { label: "/", shift: "?" },
+          { label: "↑", code: "up" },
+          { label: "Fn", action: "fn", cls: "mod" },
+        ],
+        [
+          { label: "Ctrl", mod: "ctrl", cls: "mod" },
+          { label: "Win", mod: "win", cls: "mod" },
+          { label: "Alt", mod: "alt", cls: "mod" },
+          { label: "Space", code: "space", cls: "space" },
+          { label: "←", code: "left" },
+          { label: "↓", code: "down" },
+          { label: "→", code: "right" },
+        ],
+      ],
+      ru: [
+        [
+          { label: "Esc", code: "escape", cls: "mod" },
+          { label: "1", shift: "!" }, { label: "2", shift: '"' }, { label: "3", shift: "№" },
+          { label: "4", shift: ";" }, { label: "5", shift: "%" }, { label: "6", shift: ":" },
+          { label: "7", shift: "?" }, { label: "8", shift: "*" }, { label: "9", shift: "(" },
+          { label: "0", shift: ")" }, { label: "-", shift: "_" }, { label: "=", shift: "+" },
+          { label: "⌫", code: "backspace", cls: "wide" },
+        ],
+        [
+          { label: "Tab", code: "tab", cls: "mod" },
+          "й", "ц", "у", "к", "е", "н", "г", "ш", "щ", "з", "х", "ъ",
+          { label: "Del", code: "delete", cls: "mod" },
+        ],
+        [
+          { label: "RU/EN", action: "lang", cls: "wide mod" },
+          "ф", "ы", "в", "а", "п", "р", "о", "л", "д", "ж", "э",
+          { label: "Enter", code: "enter", cls: "wide" },
+        ],
+        [
+          { label: "Shift", action: "shift", cls: "wide mod" },
+          "я", "ч", "с", "м", "и", "т", "ь", "б", "ю",
+          { label: ".", shift: "," },
+          { label: "↑", code: "up" },
+          { label: "Fn", action: "fn", cls: "mod" },
+        ],
+        [
+          { label: "Ctrl", mod: "ctrl", cls: "mod" },
+          { label: "Win", mod: "win", cls: "mod" },
+          { label: "Alt", mod: "alt", cls: "mod" },
+          { label: "Пробел", code: "space", cls: "space" },
+          { label: "←", code: "left" },
+          { label: "↓", code: "down" },
+          { label: "→", code: "right" },
+        ],
+      ],
+    };
+
+    const FN_ROW = [
+      { label: "Esc", code: "escape", cls: "mod" },
+      { label: "F1", code: "f1" }, { label: "F2", code: "f2" }, { label: "F3", code: "f3" },
+      { label: "F4", code: "f4" }, { label: "F5", code: "f5" }, { label: "F6", code: "f6" },
+      { label: "F7", code: "f7" }, { label: "F8", code: "f8" }, { label: "F9", code: "f9" },
+      { label: "F10", code: "f10" }, { label: "F11", code: "f11" }, { label: "F12", code: "f12" },
+      { label: "⌫", code: "backspace", cls: "wide" },
+    ];
+
+    function renderKeyboard() {
+      const rows = LAYOUTS[kbdLang].map((r, idx) => (idx === 0 && kbdFn ? FN_ROW : r));
+      keyboardBar.innerHTML = "";
+
+      for (const row of rows) {
+        const rowEl = document.createElement("div");
+        rowEl.className = "lk-row";
+
+        for (const item of row) {
+          const def = typeof item === "string" ? { label: item } : item;
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "lk-key" + (def.cls ? " " + def.cls : "");
+
+          let text = def.label;
+          if (typeof item === "string") {
+            text = kbdShift ? item.toUpperCase() : item;
+          } else if (def.shift && kbdShift) {
+            text = def.shift;
+          }
+          if (def.action === "lang") {
+            text = kbdLang.toUpperCase();
+          }
+          btn.textContent = text;
+
+          if (def.action === "shift" && kbdShift) btn.classList.add("active");
+          if (def.action === "fn" && kbdFn) btn.classList.add("active");
+          if (def.mod && activeMods.has(def.mod)) btn.classList.add("active");
+
+          btn.addEventListener("pointerdown", (e) => {
+            e.preventDefault();
+            haptic(8);
+
+            if (def.action === "lang") {
+              kbdLang = kbdLang === "en" ? "ru" : "en";
+              renderKeyboard();
+              return;
+            }
+            if (def.action === "shift") {
+              kbdShift = !kbdShift;
+              renderKeyboard();
+              return;
+            }
+            if (def.action === "fn") {
+              kbdFn = !kbdFn;
+              renderKeyboard();
+              return;
+            }
+            if (def.mod) {
+              if (activeMods.has(def.mod)) {
+                activeMods.delete(def.mod);
+              } else {
+                activeMods.add(def.mod);
+              }
+              renderKeyboard();
+              return;
+            }
+
+            const keyToSend = def.code || text;
+            const mods = Array.from(activeMods);
+            if (mods.length > 0) {
+              if (kbdShift) mods.push("shift");
+              send({ t: "combo", m: mods, k: keyToSend });
+              activeMods.clear();
+              if (kbdShift) kbdShift = false;
+              renderKeyboard();
+            } else if (def.code) {
+              send({ t: "key", k: def.code });
+            } else {
+              send({ t: "text", v: keyToSend });
+              if (kbdShift) {
+                kbdShift = false;
+                renderKeyboard();
+              }
+            }
+          });
+
+          rowEl.appendChild(btn);
+        }
+        keyboardBar.appendChild(rowEl);
+      }
+    }
+
+    renderKeyboard();
+
     keyboardBtn.addEventListener("click", () => {
       const isHidden = keyboardBar.classList.toggle("hidden");
       keyboardBtn.classList.toggle("active", !isHidden);
-      if (!isHidden) {
-        kbdInput.focus();
-      } else {
-        kbdInput.blur();
-      }
-    });
-
-    const syncTextDiff = (nextValue) => {
-      let common = 0;
-      const minLen = Math.min(prevInputValue.length, nextValue.length);
-      while (common < minLen && prevInputValue[common] === nextValue[common]) {
-        common++;
-      }
-      const deleted = prevInputValue.length - common;
-      for (let i = 0; i < deleted; i++) {
-        send({ t: "key", k: "backspace" });
-      }
-      const added = nextValue.slice(common);
-      if (added) {
-        send({ t: "text", v: added });
-      }
-      prevInputValue = nextValue;
-    };
-
-    kbdInput.addEventListener("input", (e) => {
-      if (e.isComposing) return;
-      syncTextDiff(kbdInput.value);
-    });
-
-    kbdInput.addEventListener("compositionend", () => {
-      syncTextDiff(kbdInput.value);
-    });
-
-    kbdInput.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") {
-        e.preventDefault();
-        send({ t: "key", k: "enter" });
-        kbdInput.value = "";
-        prevInputValue = "";
-      } else if (e.key === "Backspace" && kbdInput.value === "") {
-        send({ t: "key", k: "backspace" });
-      }
-    });
-
-    keyboardBar.addEventListener("click", (e) => {
-      const btn = e.target.closest(".kbd-key");
-      if (!btn) return;
-      haptic(8);
-      if (btn.dataset.key) {
-        send({ t: "key", k: btn.dataset.key });
-        if (btn.dataset.key === "enter") {
-          kbdInput.value = "";
-          prevInputValue = "";
-        }
-      } else if (btn.dataset.hk) {
-        send({ t: "hk", k: btn.dataset.hk });
-      }
     });
   }
 

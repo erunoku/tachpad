@@ -391,3 +391,77 @@ html, body {
   background: rgba(125, 133, 144, 0.22);
   pointer-events: none;
 }
+
+/* Built-in Mini Laptop Keyboard */
+.laptop-kbd {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+  touch-action: manipulation;
+}
+
+.laptop-kbd.hidden {
+  display: none;
+}
+
+.lk-row {
+  display: flex;
+  gap: 4px;
+  width: 100%;
+}
+
+.lk-key {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  padding: 0 2px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--surface-hover);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: manipulation;
+}
+
+.lk-key.wide {
+  flex: 1.5;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.lk-key.space {
+  flex: 4;
+}
+
+.lk-key.mod {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.lk-key.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.lk-key:active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+@media (orientation: landscape) {
+  .lk-key {
+    height: 30px;
+    font-size: 11px;
+  }
+}
