@@ -6,10 +6,9 @@
   const statusText = document.getElementById("statusText");
   const gestureBadge = document.getElementById("gestureBadge");
   const dragLockBtn = document.getElementById("dragLockBtn");
-  const mediaBtn = document.getElementById("mediaBtn");
-  const mediaBar = document.getElementById("mediaBar");
   const keyboardBtn = document.getElementById("keyboardBtn");
   const keyboardBar = document.getElementById("keyboardBar");
+  const buttonsRow = document.querySelector(".buttons-row");
   const fullscreenBtn = document.getElementById("fullscreenBtn");
   const settingsBtn = document.getElementById("settingsBtn");
   const settingsModal = document.getElementById("settingsModal");
@@ -228,20 +227,6 @@
     showBadge(dragLocked ? "Drag Lock: ВКЛ" : "Drag Lock: ВЫКЛ");
   });
 
-  if (mediaBtn && mediaBar) {
-    mediaBtn.addEventListener("click", () => {
-      const isHidden = mediaBar.classList.toggle("hidden");
-      mediaBtn.classList.toggle("active", !isHidden);
-    });
-
-    mediaBar.addEventListener("click", (e) => {
-      const btn = e.target.closest(".kbd-key");
-      if (!btn || !btn.dataset.key) return;
-      haptic(10);
-      send({ t: "key", k: btn.dataset.key });
-    });
-  }
-
   function bindMouseButton(el, buttonName) {
     let activePointerId = null;
 
@@ -448,8 +433,12 @@
     renderKeyboard();
 
     keyboardBtn.addEventListener("click", () => {
-      const isHidden = keyboardBar.classList.toggle("hidden");
-      keyboardBtn.classList.toggle("active", !isHidden);
+      const kbdOpen = !keyboardBar.classList.toggle("hidden");
+      keyboardBtn.classList.toggle("active", kbdOpen);
+      pad.classList.toggle("hidden", kbdOpen);
+      if (buttonsRow) {
+        buttonsRow.classList.toggle("hidden", kbdOpen);
+      }
     });
   }
 

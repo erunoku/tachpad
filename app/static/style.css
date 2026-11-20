@@ -364,20 +364,8 @@ html, body {
   }
 }
 
-/* Media Bar */
-.media-bar {
-  display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  gap: 6px;
-  padding: 6px 8px;
-  border-radius: 14px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  flex-shrink: 0;
-}
-
-.media-bar.hidden {
-  display: none;
+.hidden {
+  display: none !important;
 }
 
 /* Edge Scroll Indicator */
@@ -392,39 +380,38 @@ html, body {
   pointer-events: none;
 }
 
-/* Built-in Mini Laptop Keyboard */
+/* Built-in Mini Laptop Keyboard (full-area standalone view) */
 .laptop-kbd {
+  flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 6px;
-  border-radius: 14px;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 16px;
   background: var(--surface);
   border: 1px solid var(--border);
-  flex-shrink: 0;
   touch-action: manipulation;
-}
-
-.laptop-kbd.hidden {
-  display: none;
+  min-height: 0;
 }
 
 .lk-row {
+  flex: 1;
   display: flex;
-  gap: 4px;
+  gap: 5px;
   width: 100%;
+  min-height: 0;
 }
 
 .lk-key {
   flex: 1;
   min-width: 0;
-  height: 34px;
+  height: 100%;
   padding: 0 2px;
-  border-radius: 7px;
+  border-radius: 9px;
   border: 1px solid var(--border);
   background: var(--surface-hover);
   color: var(--text);
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
   display: inline-flex;
   align-items: center;
@@ -434,7 +421,7 @@ html, body {
 
 .lk-key.wide {
   flex: 1.5;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
 }
 
@@ -444,7 +431,7 @@ html, body {
 
 .lk-key.mod {
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .lk-key.active {
@@ -457,11 +444,4 @@ html, body {
   background: var(--accent);
   border-color: var(--accent);
   color: #fff;
-}
-
-@media (orientation: landscape) {
-  .lk-key {
-    height: 30px;
-    font-size: 11px;
-  }
 }
