@@ -16,7 +16,7 @@ def _ensure_stdio_for_background() -> bool:
     headless = sys.stdout is None or sys.stderr is None
     if headless:
         log_path = Path(__file__).resolve().parent / "touchpad.log"
-        log_file = open(log_path, "a", encoding="utf-8", buffering=1)
+        log_file = open(log_path, "w", encoding="utf-8", buffering=1)
         if sys.stdout is None:
             sys.stdout = log_file
         if sys.stderr is None:
@@ -109,7 +109,7 @@ def main() -> None:
         "app.server:app",
         host=args.host,
         port=args.port,
-        log_level="info",
+        log_level="warning" if headless else "info",
         use_colors=not headless,
     )
 
