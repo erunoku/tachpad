@@ -285,7 +285,7 @@
           { label: "4", shift: "$" }, { label: "5", shift: "%" }, { label: "6", shift: "^" },
           { label: "7", shift: "&" }, { label: "8", shift: "*" }, { label: "9", shift: "(" },
           { label: "0", shift: ")" }, { label: "-", shift: "_" }, { label: "=", shift: "+" },
-          { label: "⌫", code: "backspace", cls: "wide" },
+          { label: "⌫", code: "backspace", cls: "wide backspace" },
         ],
         [
           { label: "Tab", code: "tab", cls: "mod" },
@@ -297,7 +297,7 @@
           { label: "RU/EN", action: "lang", cls: "wide mod" },
           "a", "s", "d", "f", "g", "h", "j", "k", "l",
           { label: ";", shift: ":" }, { label: "'", shift: '"' },
-          { label: "Enter", code: "enter", cls: "wide" },
+          { label: "Enter", code: "enter", cls: "wide enter" },
         ],
         [
           { label: "Shift", action: "shift", cls: "wide mod" },
@@ -323,7 +323,7 @@
           { label: "4", shift: ";" }, { label: "5", shift: "%" }, { label: "6", shift: ":" },
           { label: "7", shift: "?" }, { label: "8", shift: "*" }, { label: "9", shift: "(" },
           { label: "0", shift: ")" }, { label: "-", shift: "_" }, { label: "=", shift: "+" },
-          { label: "⌫", code: "backspace", cls: "wide" },
+          { label: "⌫", code: "backspace", cls: "wide backspace" },
         ],
         [
           { label: "Tab", code: "tab", cls: "mod" },
@@ -333,7 +333,7 @@
         [
           { label: "RU/EN", action: "lang", cls: "wide mod" },
           "ф", "ы", "в", "а", "п", "р", "о", "л", "д", "ж", "э",
-          { label: "Enter", code: "enter", cls: "wide" },
+          { label: "Enter", code: "enter", cls: "wide enter" },
         ],
         [
           { label: "Shift", action: "shift", cls: "wide mod" },
@@ -360,7 +360,7 @@
       { label: "F4", code: "f4" }, { label: "F5", code: "f5" }, { label: "F6", code: "f6" },
       { label: "F7", code: "f7" }, { label: "F8", code: "f8" }, { label: "F9", code: "f9" },
       { label: "F10", code: "f10" }, { label: "F11", code: "f11" }, { label: "F12", code: "f12" },
-      { label: "⌫", code: "backspace", cls: "wide" },
+      { label: "⌫", code: "backspace", cls: "wide backspace" },
     ];
 
     function renderKeyboard() {

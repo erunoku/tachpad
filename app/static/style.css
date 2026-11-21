@@ -385,10 +385,10 @@ html, body {
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 8px;
+  gap: 7px;
+  padding: 10px 8px;
   border-radius: 16px;
-  background: var(--surface);
+  background: #0b0f14;
   border: 1px solid var(--border);
   touch-action: manipulation;
   min-height: 0;
@@ -407,41 +407,61 @@ html, body {
   min-width: 0;
   height: 100%;
   padding: 0 2px;
-  border-radius: 9px;
-  border: 1px solid var(--border);
-  background: var(--surface-hover);
+  border-radius: 8px;
+  border: 1px solid #303946;
+  background: #212833;
   color: var(--text);
   font-size: 14px;
   font-weight: 600;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.55);
+  transition: transform 0.05s ease, background 0.08s ease, box-shadow 0.05s ease;
   touch-action: manipulation;
 }
 
 .lk-key.wide {
-  flex: 1.5;
+  flex: 1.55;
   font-size: 12px;
-  color: var(--muted);
 }
 
 .lk-key.space {
-  flex: 4;
+  flex: 4.2;
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: 0.04em;
 }
 
 .lk-key.mod {
-  color: var(--muted);
+  background: #151b23;
+  border-color: #252d38;
+  color: #9ba3ae;
   font-size: 12px;
+}
+
+.lk-key.enter {
+  background: rgba(59, 130, 246, 0.18);
+  border-color: rgba(59, 130, 246, 0.55);
+  color: #93c5fd;
+}
+
+.lk-key.backspace {
+  background: #1a1f28;
+  color: #fca5a5;
 }
 
 .lk-key.active {
   background: var(--accent);
   border-color: var(--accent);
   color: #fff;
+  box-shadow: 0 0 10px rgba(59, 130, 246, 0.45);
 }
 
 .lk-key:active {
   background: var(--accent);
   border-color: var(--accent);
   color: #fff;
+  transform: translateY(1px);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.55);
 }
