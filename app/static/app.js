@@ -312,8 +312,9 @@
         [
           { label: "Shift", action: "shift", cls: "wide mod" },
           "z", "x", "c", "v", "b", "n", "m",
-          { label: ",", shift: "<" }, { label: ".", shift: ">" }, { label: "/", shift: "?" },
+          { label: ",", shift: "<" }, { label: ".", shift: ">" },
           { label: "↑", code: "up", cls: "arrow" },
+          { label: "/", shift: "?" },
         ],
         [
           { label: "Ctrl", mod: "ctrl", cls: "mod" },
@@ -347,8 +348,8 @@
         [
           { label: "Shift", action: "shift", cls: "wide mod" },
           "я", "ч", "с", "м", "и", "т", "ь", "б", "ю",
-          { label: ".", shift: "," },
           { label: "↑", code: "up", cls: "arrow" },
+          { label: ".", shift: "," },
         ],
         [
           { label: "Ctrl", mod: "ctrl", cls: "mod" },
