@@ -277,10 +277,20 @@
       repeatTickTimer = null;
     }
 
+    const F_ROW = [
+      { label: "Esc", code: "escape", cls: "mod" },
+      { label: "F1", code: "f1" }, { label: "F2", code: "f2" }, { label: "F3", code: "f3" },
+      { label: "F4", code: "f4" }, { label: "F5", code: "f5" }, { label: "F6", code: "f6" },
+      { label: "F7", code: "f7" }, { label: "F8", code: "f8" }, { label: "F9", code: "f9" },
+      { label: "F10", code: "f10" }, { label: "F11", code: "f11" }, { label: "F12", code: "f12" },
+      { label: "Del", code: "delete", cls: "mod" },
+    ];
+
     const LAYOUTS = {
       en: [
+        F_ROW,
         [
-          { label: "Esc", code: "escape", cls: "mod" },
+          { label: "`", shift: "~" },
           { label: "1", shift: "!" }, { label: "2", shift: "@" }, { label: "3", shift: "#" },
           { label: "4", shift: "$" }, { label: "5", shift: "%" }, { label: "6", shift: "^" },
           { label: "7", shift: "&" }, { label: "8", shift: "*" }, { label: "9", shift: "(" },
@@ -288,10 +298,10 @@
           { label: "⌫", code: "backspace", cls: "wide backspace" },
         ],
         [
-          { label: "Tab", code: "tab", cls: "mod" },
+          { label: "Tab", code: "tab", cls: "wide mod" },
           "q", "w", "e", "r", "t", "y", "u", "i", "o", "p",
           { label: "[", shift: "{" }, { label: "]", shift: "}" },
-          { label: "Del", code: "delete", cls: "mod" },
+          { label: "\\", shift: "|" },
         ],
         [
           { label: "RU/EN", action: "lang", cls: "wide mod" },
@@ -303,22 +313,22 @@
           { label: "Shift", action: "shift", cls: "wide mod" },
           "z", "x", "c", "v", "b", "n", "m",
           { label: ",", shift: "<" }, { label: ".", shift: ">" }, { label: "/", shift: "?" },
-          { label: "↑", code: "up" },
-          { label: "Fn", action: "fn", cls: "mod" },
+          { label: "↑", code: "up", cls: "arrow" },
         ],
         [
           { label: "Ctrl", mod: "ctrl", cls: "mod" },
           { label: "Win", mod: "win", cls: "mod" },
           { label: "Alt", mod: "alt", cls: "mod" },
           { label: "Space", code: "space", cls: "space" },
-          { label: "←", code: "left" },
-          { label: "↓", code: "down" },
-          { label: "→", code: "right" },
+          { label: "←", code: "left", cls: "arrow" },
+          { label: "↓", code: "down", cls: "arrow" },
+          { label: "→", code: "right", cls: "arrow" },
         ],
       ],
       ru: [
+        F_ROW,
         [
-          { label: "Esc", code: "escape", cls: "mod" },
+          "ё",
           { label: "1", shift: "!" }, { label: "2", shift: '"' }, { label: "3", shift: "№" },
           { label: "4", shift: ";" }, { label: "5", shift: "%" }, { label: "6", shift: ":" },
           { label: "7", shift: "?" }, { label: "8", shift: "*" }, { label: "9", shift: "(" },
@@ -326,9 +336,8 @@
           { label: "⌫", code: "backspace", cls: "wide backspace" },
         ],
         [
-          { label: "Tab", code: "tab", cls: "mod" },
+          { label: "Tab", code: "tab", cls: "wide mod" },
           "й", "ц", "у", "к", "е", "н", "г", "ш", "щ", "з", "х", "ъ",
-          { label: "Del", code: "delete", cls: "mod" },
         ],
         [
           { label: "RU/EN", action: "lang", cls: "wide mod" },
@@ -339,37 +348,27 @@
           { label: "Shift", action: "shift", cls: "wide mod" },
           "я", "ч", "с", "м", "и", "т", "ь", "б", "ю",
           { label: ".", shift: "," },
-          { label: "↑", code: "up" },
-          { label: "Fn", action: "fn", cls: "mod" },
+          { label: "↑", code: "up", cls: "arrow" },
         ],
         [
           { label: "Ctrl", mod: "ctrl", cls: "mod" },
           { label: "Win", mod: "win", cls: "mod" },
           { label: "Alt", mod: "alt", cls: "mod" },
           { label: "Пробел", code: "space", cls: "space" },
-          { label: "←", code: "left" },
-          { label: "↓", code: "down" },
-          { label: "→", code: "right" },
+          { label: "←", code: "left", cls: "arrow" },
+          { label: "↓", code: "down", cls: "arrow" },
+          { label: "→", code: "right", cls: "arrow" },
         ],
       ],
     };
 
-    const FN_ROW = [
-      { label: "Esc", code: "escape", cls: "mod" },
-      { label: "F1", code: "f1" }, { label: "F2", code: "f2" }, { label: "F3", code: "f3" },
-      { label: "F4", code: "f4" }, { label: "F5", code: "f5" }, { label: "F6", code: "f6" },
-      { label: "F7", code: "f7" }, { label: "F8", code: "f8" }, { label: "F9", code: "f9" },
-      { label: "F10", code: "f10" }, { label: "F11", code: "f11" }, { label: "F12", code: "f12" },
-      { label: "⌫", code: "backspace", cls: "wide backspace" },
-    ];
-
     function renderKeyboard() {
-      const rows = LAYOUTS[kbdLang].map((r, idx) => (idx === 0 && kbdFn ? FN_ROW : r));
+      const rows = LAYOUTS[kbdLang];
       keyboardBar.innerHTML = "";
 
-      for (const row of rows) {
+      rows.forEach((row, rowIdx) => {
         const rowEl = document.createElement("div");
-        rowEl.className = "lk-row";
+        rowEl.className = "lk-row" + (rowIdx === 0 ? " fn-row" : "");
 
         for (const item of row) {
           const def = typeof item === "string" ? { label: item } : item;
@@ -472,7 +471,7 @@
           rowEl.appendChild(btn);
         }
         keyboardBar.appendChild(rowEl);
-      }
+      });
     }
 
     renderKeyboard();

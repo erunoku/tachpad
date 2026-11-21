@@ -402,6 +402,23 @@ html, body {
   min-height: 0;
 }
 
+.lk-row.fn-row {
+  flex: 0.78;
+}
+
+.lk-row.fn-row .lk-key {
+  font-size: 11px;
+  color: #9ba3ae;
+  background: #151b23;
+  border-color: #252d38;
+}
+
+.lk-key.arrow {
+  flex: 0 0 7.2%;
+  background: #1a212b;
+  font-size: 14px;
+}
+
 .lk-key {
   flex: 1;
   min-width: 0;
