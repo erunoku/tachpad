@@ -170,6 +170,8 @@
     return `${proto}//${location.host}/ws`;
   }
 
+  let lastPongAt = 0;
+
   async function connect() {
     clearTimeout(reconnectTimer);
     clearInterval(pingInterval);
@@ -187,6 +189,7 @@
     ws = new WebSocket(url);
 
     ws.onopen = () => {
+      lastPongAt = performance.now();
       setStatus("connected", "Подключено");
       send({ t: "ping", ts: performance.now() });
       pingInterval = setInterval(() => {
@@ -198,7 +201,8 @@
       try {
         const msg = JSON.parse(event.data);
         if (msg.t === "pong" && typeof msg.ts === "number") {
-          const rtt = Math.max(1, Math.round(performance.now() - msg.ts));
+          lastPongAt = performance.now();
+          const rtt = Math.max(1, Math.round(lastPongAt - msg.ts));
           setStatus("connected", `Подключено • ${rtt} мс`);
         }
       } catch (_) {}
@@ -823,12 +827,52 @@
     } catch (_) {}
   }
 
+  function resetTouchState() {
+    if (isDoubleTapDrag) {
+      isDoubleTapDrag = false;
+      send({ t: "mu", b: "left" });
+    }
+    isEdgeScroll = false;
+    prevTouches.clear();
+    pendingMoveDx = 0;
+    pendingMoveDy = 0;
+    pendingScrollDx = 0;
+    pendingScrollDy = 0;
+  }
+
+  let healthCheckTimer = null;
+  function ensureConnected() {
+    if (!ws || ws.readyState !== WebSocket.OPEN) {
+      connect();
+      return;
+    }
+    const probeStarted = performance.now();
+    send({ t: "ping", ts: probeStarted });
+    clearTimeout(healthCheckTimer);
+    healthCheckTimer = setTimeout(() => {
+      if (lastPongAt < probeStarted) {
+        connect();
+      }
+    }, 800);
+  }
+
   requestWakeLock();
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") {
+      resetTouchState();
       requestWakeLock();
+      ensureConnected();
+    } else {
+      resetTouchState();
     }
   });
+  window.addEventListener("focus", ensureConnected);
+  window.addEventListener("pageshow", () => {
+    resetTouchState();
+    requestWakeLock();
+    ensureConnected();
+  });
+  window.addEventListener("pagehide", resetTouchState);
 
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("./sw.js").catch(() => {});
