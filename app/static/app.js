@@ -132,7 +132,7 @@
   }
 
   const RAW_SERVER_JSON_URL =
-    "https://raw.githubusercontent.com/ersultansadykaliev/tachpad/main/app/static/server.json";
+    "https://api.github.com/repos/ersultansadykaliev/tachpad/contents/app/static/server.json";
 
   function toWsUrl(raw) {
     let cleaned = raw.trim().replace(/\/+$/, "");
@@ -156,7 +156,10 @@
     }
     if (location.hostname.endsWith("github.io")) {
       try {
-        const res = await fetch(`${RAW_SERVER_JSON_URL}?t=${Date.now()}`, { cache: "no-store" });
+        const res = await fetch(`${RAW_SERVER_JSON_URL}?t=${Date.now()}`, {
+          cache: "no-store",
+          headers: { Accept: "application/vnd.github.raw" },
+        });
         if (res.ok) {
           const data = await res.json();
           if (data && typeof data.url === "string" && data.url.trim()) {
