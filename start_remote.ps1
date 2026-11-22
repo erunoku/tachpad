@@ -26,9 +26,12 @@ if (-not (Test-Path $cfExe)) {
     exit 1
 }
 
-# 3. Start cloudflared tunnel and capture URL
-$logFile = Join-Path $projectDir "cloudflared.log"
-if (Test-Path $logFile) { Remove-Item $logFile -Force }
+# 3. Stop any leftover cloudflared and start a fresh tunnel
+Get-Process cloudflared -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+Start-Sleep -Milliseconds 300
+
+$logFile = Join-Path $env:TEMP "cloudflared_touchpad_$PID.log"
+if (Test-Path $logFile) { Remove-Item $logFile -Force -ErrorAction SilentlyContinue }
 
 $cfProc = Start-Process -FilePath $cfExe `
     -ArgumentList "tunnel --url http://127.0.0.1:8000" `
