@@ -665,7 +665,7 @@
       threeFingerFired = false;
 
       const rect = pad.getBoundingClientRect();
-      isEdgeScroll = padTouches[0].clientX >= rect.right - 26;
+      isEdgeScroll = padTouches[0].clientX >= rect.right - 16;
 
       if (cancelDragReleaseTimer()) {
         // Resumed dragging within 320ms after lifting finger at edge of pad
@@ -708,7 +708,7 @@
     const padTouches = e.targetTouches;
     const count = padTouches.length;
 
-    if (count === 1) {
+    if (count === 1 && maxFingers === 1) {
       const t = padTouches[0];
       const prev = prevTouches.get(t.identifier);
       if (prev) {
@@ -742,7 +742,7 @@
           }
         }
       }
-    } else if (count === 2) {
+    } else if (count === 2 && maxFingers === 2) {
       const t0 = padTouches[0];
       const t1 = padTouches[1];
       const p0 = prevTouches.get(t0.identifier);
