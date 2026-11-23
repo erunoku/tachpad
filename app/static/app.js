@@ -627,9 +627,10 @@
 
   // 2-finger pinch vs scroll state
   let twoFingerMode = null; // null | "scroll" | "pinch"
-  let pinchAccum = 0;
+  let twoStartCx = 0;
+  let twoStartCy = 0;
+  let twoStartDist = 0;
   let pinchStepAccum = 0;
-  let twoFingerMoveAccum = 0;
 
   // 3-finger swipe state
   let threeFingerDx = 0;
@@ -658,8 +659,6 @@
       maxFingers = 1;
       totalMove = 0;
       twoFingerMode = null;
-      pinchAccum = 0;
-      twoFingerMoveAccum = 0;
       threeFingerDx = 0;
       threeFingerDy = 0;
       threeFingerFired = false;
@@ -690,9 +689,10 @@
       }
       if (count === 2) {
         twoFingerMode = null;
-        pinchAccum = 0;
         pinchStepAccum = 0;
-        twoFingerMoveAccum = 0;
+        twoStartCx = (padTouches[0].clientX + padTouches[1].clientX) / 2;
+        twoStartCy = (padTouches[0].clientY + padTouches[1].clientY) / 2;
+        twoStartDist = distance(padTouches[0], padTouches[1]);
       } else if (count === 3) {
         threeFingerDx = 0;
         threeFingerDy = 0;
@@ -763,14 +763,13 @@
         const ddist = curDist - prevDist;
 
         if (twoFingerMode === null) {
-          pinchAccum += ddist;
-          twoFingerMoveAccum += Math.hypot(dcx, dcy);
-          const absPinch = Math.abs(pinchAccum);
-          if (absPinch > 16 && absPinch > twoFingerMoveAccum * 1.05) {
+          const netPinch = Math.abs(curDist - twoStartDist);
+          const netMove = Math.hypot(curCx - twoStartCx, curCy - twoStartCy);
+          if (netPinch > 14 && netPinch >= netMove) {
             twoFingerMode = "pinch";
-            pinchStepAccum = pinchAccum;
+            pinchStepAccum = curDist - twoStartDist;
             showBadge("Масштаб");
-          } else if (twoFingerMoveAccum > 14 && twoFingerMoveAccum > absPinch * 1.1) {
+          } else if (netMove > 10) {
             twoFingerMode = "scroll";
           }
         }
@@ -853,7 +852,7 @@
           dragReleaseTimer = null;
           send({ t: "mu", b: "left" });
         }, 320);
-      } else if (duration < 300 && totalMove < 20) {
+      } else if (duration < 300 && totalMove < (maxFingers === 2 ? 28 : 20)) {
         if (maxFingers === 1) {
           if (!dragLocked) {
             send({ t: "c", b: "left", d: false });
