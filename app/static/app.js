@@ -236,7 +236,8 @@
     showBadge(dragLocked ? "Drag Lock: ВКЛ" : "Drag Lock: ВЫКЛ");
   }
 
-  dragLockBtn.addEventListener("click", () => {
+  dragLockBtn.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
     setDragLock(!dragLocked);
   });
 
@@ -849,11 +850,9 @@
             send({ t: "mu", b: "left" });
           }, 320);
         }
-      } else if (duration < 230 && totalMove < 12) {
+      } else if (duration < 300 && totalMove < 20) {
         if (maxFingers === 1) {
-          if (dragLocked) {
-            setDragLock(false);
-          } else {
+          if (!dragLocked) {
             send({ t: "c", b: "left", d: false });
             lastTapTime = performance.now();
             haptic(10);

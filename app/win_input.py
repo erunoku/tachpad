@@ -212,7 +212,7 @@ class WinInputController:
     def mouse_down(self, button: str = "left") -> None:
         """Press and hold a mouse button."""
         flags = _BUTTON_FLAGS.get(button)
-        if not flags or button in self._pressed_buttons:
+        if not flags:
             return
         self._pressed_buttons.add(button)
         self._send_input([_mouse_input(flags[0])])

@@ -52,7 +52,6 @@ def test_click_and_release_all() -> None:
     ctrl = WinInputController(send_input_fn=lambda evs: recorded.extend(evs) or len(evs))
 
     ctrl.mouse_down("left")
-    ctrl.mouse_down("left")  # duplicate down should be ignored
     ctrl.mouse_down("right")
     assert [e.mi.dwFlags for e in recorded] == [MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_RIGHTDOWN]
 

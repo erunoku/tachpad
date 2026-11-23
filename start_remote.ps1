@@ -82,7 +82,7 @@ Write-Host "========================================================"
 Write-Host "Keep this window open. Press Ctrl+C to stop the tunnel."
 
 try {
-    Wait-Process -Id $cfProc.Id
+    Wait-Process -Id $cfProc.Id -ErrorAction SilentlyContinue
 } finally {
     if (-not $cfProc.HasExited) {
         Stop-Process -Id $cfProc.Id -Force -ErrorAction SilentlyContinue
