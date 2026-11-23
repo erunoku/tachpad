@@ -611,6 +611,7 @@
 
   // Double-tap-and-drag & edge scroll state
   let lastTapTime = 0;
+  let pendingDoubleTap = false;
   let isDoubleTapDrag = false;
   let dragReleaseTimer = null;
   let isEdgeScroll = false;
@@ -669,13 +670,16 @@
       if (cancelDragReleaseTimer()) {
         // Resumed dragging within 320ms after lifting finger at edge of pad
         isDoubleTapDrag = true;
+        pendingDoubleTap = false;
         isEdgeScroll = false;
       } else if (!isEdgeScroll && performance.now() - lastTapTime < 380 && !dragLocked) {
-        isDoubleTapDrag = true;
-        send({ t: "md", b: "left" });
-        showBadge("Перетаскивание");
+        // Wait for movement (>6px) before holding left button, so fast double-tap stays a clean double-click
+        pendingDoubleTap = true;
+      } else {
+        pendingDoubleTap = false;
       }
     } else {
+      pendingDoubleTap = false;
       isEdgeScroll = false;
       if (count > maxFingers) {
         maxFingers = count;
@@ -712,6 +716,13 @@
         const rawDy = t.clientY - prev.y;
         const dist = Math.hypot(rawDx, rawDy);
         totalMove += dist;
+
+        if (pendingDoubleTap && totalMove > 6) {
+          pendingDoubleTap = false;
+          isDoubleTapDrag = true;
+          send({ t: "md", b: "left" });
+          showBadge("Перетаскивание");
+        }
 
         if (isEdgeScroll) {
           const dir = settings.naturalScroll ? 1 : -1;
@@ -835,26 +846,18 @@
       const duration = performance.now() - gestureStartTime;
 
       if (isDoubleTapDrag) {
-        if (totalMove < 10 && duration < 200) {
-          // Fast double tap without drag -> release and click
-          isDoubleTapDrag = false;
+        // Keep left button held for 320ms so user can reposition finger and continue dragging
+        isDoubleTapDrag = false;
+        cancelDragReleaseTimer();
+        dragReleaseTimer = setTimeout(() => {
+          dragReleaseTimer = null;
           send({ t: "mu", b: "left" });
-          send({ t: "c", b: "left", d: false });
-          haptic(12);
-        } else {
-          // Keep left button held for 320ms so user can reposition finger and continue dragging
-          isDoubleTapDrag = false;
-          cancelDragReleaseTimer();
-          dragReleaseTimer = setTimeout(() => {
-            dragReleaseTimer = null;
-            send({ t: "mu", b: "left" });
-          }, 320);
-        }
+        }, 320);
       } else if (duration < 300 && totalMove < 20) {
         if (maxFingers === 1) {
           if (!dragLocked) {
             send({ t: "c", b: "left", d: false });
-            lastTapTime = performance.now();
+            lastTapTime = pendingDoubleTap ? 0 : performance.now();
             haptic(10);
           }
         } else if (maxFingers === 2) {
