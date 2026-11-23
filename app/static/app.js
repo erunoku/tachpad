@@ -649,7 +649,7 @@
       const rect = pad.getBoundingClientRect();
       isEdgeScroll = e.touches[0].clientX >= rect.right - 26;
 
-      if (!isEdgeScroll && performance.now() - lastTapTime < 240 && !dragLocked) {
+      if (!isEdgeScroll && performance.now() - lastTapTime < 380 && !dragLocked) {
         isDoubleTapDrag = true;
         send({ t: "md", b: "left" });
         showBadge("Перетаскивание");
