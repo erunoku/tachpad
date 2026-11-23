@@ -45,8 +45,34 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   padding: 4px 2px;
   flex-shrink: 0;
+}
+
+.typed-preview {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 32px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  direction: ltr;
+  text-align: left;
+  cursor: pointer;
+}
+
+.typed-preview:empty::before {
+  content: "Текст...";
+  color: var(--muted);
+  opacity: 0.6;
 }
 
 .status-pill {

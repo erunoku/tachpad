@@ -284,6 +284,7 @@ class WinInputController:
             "desktop_next": (VK_LWIN, VK_CONTROL, VK_RIGHT),
             "desktop_prev": (VK_LWIN, VK_CONTROL, VK_LEFT),
             "alt_tab": (VK_MENU, VK_TAB),
+            "alt_shift_tab": (VK_MENU, VK_SHIFT, VK_TAB),
             "back": (VK_MENU, VK_LEFT),
             "forward": (VK_MENU, VK_RIGHT),
         }

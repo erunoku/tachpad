@@ -8,6 +8,7 @@
   const dragLockBtn = document.getElementById("dragLockBtn");
   const keyboardBtn = document.getElementById("keyboardBtn");
   const keyboardBar = document.getElementById("keyboardBar");
+  const typedPreview = document.getElementById("typedPreview");
   const buttonsRow = document.querySelector(".buttons-row");
   const fullscreenBtn = document.getElementById("fullscreenBtn");
   const settingsBtn = document.getElementById("settingsBtn");
@@ -272,6 +273,26 @@
     const REPEAT_KEYS = new Set(["backspace", "space", "delete", "left", "up", "down", "right"]);
     let repeatDelayTimer = null;
     let repeatTickTimer = null;
+    let typedText = "";
+
+    function updateTypedPreview(action, value = "") {
+      if (action === "text") {
+        typedText = (typedText + value).slice(-60);
+      } else if (action === "space") {
+        typedText = (typedText + " ").slice(-60);
+      } else if (action === "backspace") {
+        typedText = typedText.slice(0, -1);
+      } else if (action === "clear" || action === "enter" || action === "escape") {
+        typedText = "";
+      }
+      if (typedPreview) {
+        typedPreview.textContent = typedText;
+      }
+    }
+
+    if (typedPreview) {
+      typedPreview.addEventListener("click", () => updateTypedPreview("clear"));
+    }
 
     function stopKeyRepeat() {
       clearTimeout(repeatDelayTimer);
@@ -452,15 +473,18 @@
               renderKeyboard();
             } else if (def.code) {
               send({ t: "key", k: def.code });
+              updateTypedPreview(def.code);
               if (REPEAT_KEYS.has(def.code)) {
                 repeatDelayTimer = setTimeout(() => {
                   repeatTickTimer = setInterval(() => {
                     send({ t: "key", k: def.code });
+                    updateTypedPreview(def.code);
                   }, 55);
                 }, 380);
               }
             } else {
               send({ t: "text", v: keyToSend });
+              updateTypedPreview("text", keyToSend);
               if (kbdShift) {
                 kbdShift = false;
                 renderKeyboard();
@@ -483,6 +507,10 @@
     keyboardBtn.addEventListener("click", () => {
       const kbdOpen = !keyboardBar.classList.toggle("hidden");
       keyboardBtn.classList.toggle("active", kbdOpen);
+      if (typedPreview) {
+        typedPreview.classList.toggle("hidden", !kbdOpen);
+        if (!kbdOpen) updateTypedPreview("clear");
+      }
       pad.classList.toggle("hidden", kbdOpen);
       if (buttonsRow) {
         buttonsRow.classList.toggle("hidden", kbdOpen);
@@ -756,11 +784,11 @@
           haptic(18);
           if (Math.abs(threeFingerDx) > Math.abs(threeFingerDy)) {
             if (threeFingerDx > 0) {
-              send({ t: "g", n: "desktop_next" });
-              showBadge("Рабочий стол →");
+              send({ t: "g", n: "alt_tab" });
+              showBadge("Окно →");
             } else {
-              send({ t: "g", n: "desktop_prev" });
-              showBadge("← Рабочий стол");
+              send({ t: "g", n: "alt_shift_tab" });
+              showBadge("← Окно");
             }
           } else if (threeFingerDy < 0) {
             send({ t: "g", n: "task_view" });
