@@ -227,12 +227,17 @@
 
   // --- Drag Lock & Physical Mouse Buttons ---
   let dragLocked = false;
-  dragLockBtn.addEventListener("click", () => {
-    dragLocked = !dragLocked;
+  function setDragLock(nextState) {
+    if (dragLocked === nextState) return;
+    dragLocked = nextState;
     dragLockBtn.classList.toggle("active", dragLocked);
     send({ t: dragLocked ? "md" : "mu", b: "left" });
     haptic(15);
     showBadge(dragLocked ? "Drag Lock: ВКЛ" : "Drag Lock: ВЫКЛ");
+  }
+
+  dragLockBtn.addEventListener("click", () => {
+    setDragLock(!dragLocked);
   });
 
   function bindMouseButton(el, buttonName) {
@@ -606,7 +611,17 @@
   // Double-tap-and-drag & edge scroll state
   let lastTapTime = 0;
   let isDoubleTapDrag = false;
+  let dragReleaseTimer = null;
   let isEdgeScroll = false;
+
+  function cancelDragReleaseTimer() {
+    if (dragReleaseTimer !== null) {
+      clearTimeout(dragReleaseTimer);
+      dragReleaseTimer = null;
+      return true;
+    }
+    return false;
+  }
 
   // 2-finger pinch vs scroll state
   let twoFingerMode = null; // null | "scroll" | "pinch"
@@ -633,7 +648,8 @@
 
   pad.addEventListener("touchstart", (e) => {
     e.preventDefault();
-    const count = e.touches.length;
+    const padTouches = e.targetTouches;
+    const count = padTouches.length;
 
     if (count === 1 && prevTouches.size === 0) {
       gestureStartTime = performance.now();
@@ -647,9 +663,13 @@
       threeFingerFired = false;
 
       const rect = pad.getBoundingClientRect();
-      isEdgeScroll = e.touches[0].clientX >= rect.right - 26;
+      isEdgeScroll = padTouches[0].clientX >= rect.right - 26;
 
-      if (!isEdgeScroll && performance.now() - lastTapTime < 380 && !dragLocked) {
+      if (cancelDragReleaseTimer()) {
+        // Resumed dragging within 320ms after lifting finger at edge of pad
+        isDoubleTapDrag = true;
+        isEdgeScroll = false;
+      } else if (!isEdgeScroll && performance.now() - lastTapTime < 380 && !dragLocked) {
         isDoubleTapDrag = true;
         send({ t: "md", b: "left" });
         showBadge("Перетаскивание");
@@ -659,7 +679,7 @@
       if (count > maxFingers) {
         maxFingers = count;
       }
-      if (isDoubleTapDrag) {
+      if (cancelDragReleaseTimer() || isDoubleTapDrag) {
         isDoubleTapDrag = false;
         send({ t: "mu", b: "left" });
       }
@@ -675,15 +695,16 @@
       }
     }
 
-    syncPrevTouches(e.touches);
+    syncPrevTouches(padTouches);
   }, { passive: false });
 
   pad.addEventListener("touchmove", (e) => {
     e.preventDefault();
-    const count = e.touches.length;
+    const padTouches = e.targetTouches;
+    const count = padTouches.length;
 
     if (count === 1) {
-      const t = e.touches[0];
+      const t = padTouches[0];
       const prev = prevTouches.get(t.identifier);
       if (prev) {
         const rawDx = t.clientX - prev.x;
@@ -710,8 +731,8 @@
         }
       }
     } else if (count === 2) {
-      const t0 = e.touches[0];
-      const t1 = e.touches[1];
+      const t0 = padTouches[0];
+      const t1 = padTouches[1];
       const p0 = prevTouches.get(t0.identifier);
       const p1 = prevTouches.get(t1.identifier);
 
@@ -767,7 +788,7 @@
       let sumDy = 0;
       let matched = 0;
       for (let i = 0; i < 3; i++) {
-        const t = e.touches[i];
+        const t = padTouches[i];
         const p = prevTouches.get(t.identifier);
         if (p) {
           sumDx += t.clientX - p.x;
@@ -801,29 +822,42 @@
       }
     }
 
-    syncPrevTouches(e.touches);
+    syncPrevTouches(padTouches);
   }, { passive: false });
 
   pad.addEventListener("touchend", (e) => {
     e.preventDefault();
-    const remaining = e.touches.length;
+    const padTouches = e.targetTouches;
+    const remaining = padTouches.length;
 
     if (remaining === 0) {
       const duration = performance.now() - gestureStartTime;
 
       if (isDoubleTapDrag) {
-        isDoubleTapDrag = false;
-        send({ t: "mu", b: "left" });
         if (totalMove < 10 && duration < 200) {
-          // Fast double tap without drag -> double click
+          // Fast double tap without drag -> release and click
+          isDoubleTapDrag = false;
+          send({ t: "mu", b: "left" });
           send({ t: "c", b: "left", d: false });
           haptic(12);
+        } else {
+          // Keep left button held for 320ms so user can reposition finger and continue dragging
+          isDoubleTapDrag = false;
+          cancelDragReleaseTimer();
+          dragReleaseTimer = setTimeout(() => {
+            dragReleaseTimer = null;
+            send({ t: "mu", b: "left" });
+          }, 320);
         }
       } else if (duration < 230 && totalMove < 12) {
         if (maxFingers === 1) {
-          send({ t: "c", b: "left", d: false });
-          lastTapTime = performance.now();
-          haptic(10);
+          if (dragLocked) {
+            setDragLock(false);
+          } else {
+            send({ t: "c", b: "left", d: false });
+            lastTapTime = performance.now();
+            haptic(10);
+          }
         } else if (maxFingers === 2) {
           send({ t: "c", b: "right", d: false });
           haptic(14);
@@ -837,16 +871,16 @@
       isEdgeScroll = false;
     }
 
-    syncPrevTouches(e.touches);
+    syncPrevTouches(padTouches);
   }, { passive: false });
 
   pad.addEventListener("touchcancel", (e) => {
     e.preventDefault();
-    if (isDoubleTapDrag) {
+    if (cancelDragReleaseTimer() || isDoubleTapDrag) {
       isDoubleTapDrag = false;
       send({ t: "mu", b: "left" });
     }
-    syncPrevTouches(e.touches);
+    syncPrevTouches(e.targetTouches);
   }, { passive: false });
 
   // --- Keep phone screen awake while touchpad is open ---
