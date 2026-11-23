@@ -36,10 +36,16 @@ VK_CONTROL = 0x11
 VK_MENU = 0x12  # Alt
 VK_ESCAPE = 0x1B
 VK_SPACE = 0x20
+VK_PRIOR = 0x21  # Page Up
+VK_NEXT = 0x22   # Page Down
+VK_END = 0x23
+VK_HOME = 0x24
 VK_LEFT = 0x25
 VK_UP = 0x26
 VK_RIGHT = 0x27
 VK_DOWN = 0x28
+VK_SNAPSHOT = 0x2C  # Print Screen
+VK_INSERT = 0x2D
 VK_DELETE = 0x2E
 VK_A = 0x41
 VK_C = 0x43
@@ -55,10 +61,16 @@ VK_MEDIA_PREV_TRACK = 0xB1
 VK_MEDIA_PLAY_PAUSE = 0xB3
 
 EXTENDED_VKS = {
+    VK_PRIOR,
+    VK_NEXT,
+    VK_END,
+    VK_HOME,
     VK_LEFT,
     VK_UP,
     VK_RIGHT,
     VK_DOWN,
+    VK_SNAPSHOT,
+    VK_INSERT,
     VK_DELETE,
     VK_LWIN,
     VK_VOLUME_MUTE,
@@ -343,6 +355,12 @@ class WinInputController:
             "tab": VK_TAB,
             "space": VK_SPACE,
             "delete": VK_DELETE,
+            "insert": VK_INSERT,
+            "prtsc": VK_SNAPSHOT,
+            "home": VK_HOME,
+            "end": VK_END,
+            "pgup": VK_PRIOR,
+            "pgdn": VK_NEXT,
             "left": VK_LEFT,
             "up": VK_UP,
             "right": VK_RIGHT,

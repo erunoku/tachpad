@@ -59,16 +59,31 @@ def get_bluetooth_ip() -> str | None:
     return None
 
 
+def get_hotspot_ip() -> str | None:
+    """Return 192.168.137.1 if Windows Mobile Hotspot is currently active."""
+    try:
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            if info[4][0] == "192.168.137.1":
+                return "192.168.137.1"
+    except OSError:
+        pass
+    return None
+
+
 def print_banner(
     url: str,
+    hotspot_url: str | None = None,
     bluetooth_url: str | None = None,
 ) -> None:
     """Print connection URL(s) to the terminal."""
     print("\n" + "=" * 56)
     print("  Phone Touchpad Server")
     print("=" * 56)
-    print("  По Wi-Fi (в одной сети):")
+    print("  Общий Wi-Fi / Точка доступа телефона:")
     print(f"  -> {url}")
+    if hotspot_url:
+        print("  Хот-спот ноутбука (постоянный IP):")
+        print(f"  -> {hotspot_url}")
     if bluetooth_url:
         print("  По Bluetooth (Bluetooth-модем / PAN):")
         print(f"  -> {bluetooth_url}")
@@ -96,9 +111,11 @@ def main() -> None:
 
     ip = get_local_ip()
     url = f"http://{ip}:{args.port}"
+    hotspot_ip = get_hotspot_ip()
+    hotspot_url = f"http://{hotspot_ip}:{args.port}" if hotspot_ip and hotspot_ip != ip else None
     bt_ip = get_bluetooth_ip()
     bt_url = f"http://{bt_ip}:{args.port}" if bt_ip else None
-    print_banner(url, bt_url)
+    print_banner(url, hotspot_url, bt_url)
 
     if _is_port_in_use(args.port):
         print(f"  [OK] Сервер уже запущен в фоне на порту {args.port}!")

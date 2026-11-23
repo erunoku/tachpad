@@ -316,6 +316,16 @@
       { label: "Del", code: "delete", cls: "mod" },
     ];
 
+    const FN_MEDIA_ROW = [
+      { label: "Esc", code: "escape", cls: "mod" },
+      { label: "🔇", code: "vol_mute" }, { label: "🔉−", code: "vol_down" }, { label: "🔊+", code: "vol_up" },
+      { label: "⏮", code: "media_prev" }, { label: "⏯", code: "media_play" }, { label: "⏭", code: "media_next" },
+      { label: "PrtSc", code: "prtsc" }, { label: "Ins", code: "insert" },
+      { label: "Home", code: "home" }, { label: "End", code: "end" },
+      { label: "PgUp", code: "pgup" }, { label: "PgDn", code: "pgdn" },
+      { label: "Del", code: "delete", cls: "mod" },
+    ];
+
     const LAYOUTS = {
       en: [
         F_ROW,
@@ -348,12 +358,13 @@
         ],
         [
           { label: "Ctrl", mod: "ctrl", cls: "mod" },
+          { label: "Fn", action: "fn", cls: "mod" },
           { label: "Win", mod: "win", cls: "mod" },
           { label: "Alt", mod: "alt", cls: "mod" },
           { label: "Space", code: "space", cls: "space" },
-          { label: "←", code: "left", cls: "arrow" },
-          { label: "↓", code: "down", cls: "arrow" },
-          { label: "→", code: "right", cls: "arrow" },
+          { label: "←", code: "left", fnLabel: "Home", fnCode: "home", cls: "arrow" },
+          { label: "↓", code: "down", fnLabel: "PgDn", fnCode: "pgdn", cls: "arrow" },
+          { label: "→", code: "right", fnLabel: "End", fnCode: "end", cls: "arrow" },
         ],
       ],
       ru: [
@@ -383,18 +394,19 @@
         ],
         [
           { label: "Ctrl", mod: "ctrl", cls: "mod" },
+          { label: "Fn", action: "fn", cls: "mod" },
           { label: "Win", mod: "win", cls: "mod" },
           { label: "Alt", mod: "alt", cls: "mod" },
           { label: "Пробел", code: "space", cls: "space" },
-          { label: "←", code: "left", cls: "arrow" },
-          { label: "↓", code: "down", cls: "arrow" },
-          { label: "→", code: "right", cls: "arrow" },
+          { label: "←", code: "left", fnLabel: "Home", fnCode: "home", cls: "arrow" },
+          { label: "↓", code: "down", fnLabel: "PgDn", fnCode: "pgdn", cls: "arrow" },
+          { label: "→", code: "right", fnLabel: "End", fnCode: "end", cls: "arrow" },
         ],
       ],
     };
 
     function renderKeyboard() {
-      const rows = LAYOUTS[kbdLang];
+      const rows = LAYOUTS[kbdLang].map((r, idx) => (idx === 0 && kbdFn ? FN_MEDIA_ROW : r));
       keyboardBar.innerHTML = "";
 
       rows.forEach((row, rowIdx) => {
@@ -420,6 +432,10 @@
           if (def.action === "shift" && kbdCaps) {
             text = "CAPS";
           }
+          if (def.fnLabel && kbdFn) {
+            text = def.fnLabel;
+          }
+          const activeCode = def.fnCode && kbdFn ? def.fnCode : def.code;
           btn.textContent = text;
 
           if (def.action === "shift" && (kbdShift || kbdCaps)) btn.classList.add("active");
@@ -469,7 +485,7 @@
               return;
             }
 
-            const keyToSend = def.code || text;
+            const keyToSend = activeCode || text;
             const mods = Array.from(activeMods);
             if (mods.length > 0) {
               if (kbdShift) mods.push("shift");
@@ -477,14 +493,14 @@
               activeMods.clear();
               if (kbdShift) kbdShift = false;
               renderKeyboard();
-            } else if (def.code) {
-              send({ t: "key", k: def.code });
-              updateTypedPreview(def.code);
-              if (REPEAT_KEYS.has(def.code)) {
+            } else if (activeCode) {
+              send({ t: "key", k: activeCode });
+              updateTypedPreview(activeCode);
+              if (REPEAT_KEYS.has(activeCode)) {
                 repeatDelayTimer = setTimeout(() => {
                   repeatTickTimer = setInterval(() => {
-                    send({ t: "key", k: def.code });
-                    updateTypedPreview(def.code);
+                    send({ t: "key", k: activeCode });
+                    updateTypedPreview(activeCode);
                   }, 55);
                 }, 380);
               }
