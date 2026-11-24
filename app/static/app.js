@@ -25,7 +25,6 @@
   const accelToggle = document.getElementById("accelToggle");
   const naturalScrollToggle = document.getElementById("naturalScrollToggle");
   const vibrateToggle = document.getElementById("vibrateToggle");
-  const serverUrlInput = document.getElementById("serverUrlInput");
 
   const STORAGE_KEY = "phone_touchpad_settings_v1";
   const settings = {
@@ -34,7 +33,6 @@
     accel: true,
     naturalScroll: true,
     vibrate: true,
-    serverUrl: "",
   };
 
   function loadSettings() {
@@ -42,10 +40,6 @@
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
       Object.assign(settings, saved);
     } catch (_) {}
-    const paramServer = new URLSearchParams(location.search).get("server");
-    if (paramServer) {
-      settings.serverUrl = paramServer.trim();
-    }
     sensRange.value = String(settings.sensitivity);
     sensVal.textContent = Number(settings.sensitivity).toFixed(1);
     scrollRange.value = String(settings.scrollSpeed);
@@ -53,9 +47,6 @@
     accelToggle.checked = Boolean(settings.accel);
     naturalScrollToggle.checked = Boolean(settings.naturalScroll);
     vibrateToggle.checked = Boolean(settings.vibrate);
-    if (serverUrlInput) {
-      serverUrlInput.value = settings.serverUrl || "";
-    }
   }
 
   function saveSettings() {
@@ -125,58 +116,15 @@
     }
   }
 
-  if (serverUrlInput) {
-    serverUrlInput.addEventListener("change", () => {
-      settings.serverUrl = serverUrlInput.value.trim();
-      saveSettings();
-    });
-  }
-
-  const RAW_SERVER_JSON_URL =
-    "https://api.github.com/repos/ersultansadykaliev/tachpad/contents/app/static/server.json";
-
-  function toWsUrl(raw) {
-    let cleaned = raw.trim().replace(/\/+$/, "");
-    if (cleaned.startsWith("https://")) {
-      return "wss://" + cleaned.slice(8) + "/ws";
-    }
-    if (cleaned.startsWith("http://")) {
-      return "ws://" + cleaned.slice(7) + "/ws";
-    }
-    if (cleaned.startsWith("wss://") || cleaned.startsWith("ws://")) {
-      return cleaned.endsWith("/ws") ? cleaned : cleaned + "/ws";
-    }
-    const proto = location.protocol === "https:" ? "wss:" : "ws:";
-    return `${proto}//${cleaned}/ws`;
-  }
-
-  async function resolveWsUrl() {
-    const manual = (settings.serverUrl || "").trim();
-    if (manual) {
-      return toWsUrl(manual);
-    }
-    if (location.hostname.endsWith("github.io")) {
-      try {
-        const res = await fetch(`${RAW_SERVER_JSON_URL}?t=${Date.now()}`, {
-          cache: "no-store",
-          headers: { Accept: "application/vnd.github.raw" },
-        });
-        if (res.ok) {
-          const data = await res.json();
-          if (data && typeof data.url === "string" && data.url.trim()) {
-            return toWsUrl(data.url);
-          }
-        }
-      } catch (_) {}
-      return null;
-    }
+  function getWsUrl() {
+    if (location.hostname.endsWith("github.io")) return null;
     const proto = location.protocol === "https:" ? "wss:" : "ws:";
     return `${proto}//${location.host}/ws`;
   }
 
   let lastPongAt = 0;
 
-  async function connect() {
+  function connect() {
     clearTimeout(reconnectTimer);
     clearInterval(pingInterval);
     if (ws) {
@@ -184,10 +132,9 @@
     }
 
     setStatus("", "Подключение...");
-    const url = await resolveWsUrl();
+    const url = getWsUrl();
     if (!url) {
-      setStatus("disconnected", "Сервер не запущен");
-      reconnectTimer = setTimeout(connect, 3000);
+      setStatus("disconnected", "Откройте адрес с компьютера");
       return;
     }
     ws = new WebSocket(url);
@@ -196,6 +143,9 @@
       lastPongAt = performance.now();
       setStatus("connected", "Подключено");
       send({ t: "ping", ts: performance.now() });
+      if (dragLocked) {
+        send({ t: "md", b: "left" });
+      }
       pingInterval = setInterval(() => {
         send({ t: "ping", ts: performance.now() });
       }, 3000);
@@ -572,10 +522,6 @@
   });
 
   reconnectBtn.addEventListener("click", () => {
-    if (serverUrlInput) {
-      settings.serverUrl = serverUrlInput.value.trim();
-      saveSettings();
-    }
     settingsModal.classList.add("hidden");
     connect();
   });
@@ -643,6 +589,7 @@
 
   // 2-finger pinch vs scroll state
   let twoFingerMode = null; // null | "scroll" | "pinch"
+  let twoScrollAxis = null; // null | "vertical" | "horizontal"
   let twoStartCx = 0;
   let twoStartCy = 0;
   let twoStartDist = 0;
@@ -675,6 +622,7 @@
       maxFingers = 1;
       totalMove = 0;
       twoFingerMode = null;
+      twoScrollAxis = null;
       threeFingerDx = 0;
       threeFingerDy = 0;
       threeFingerFired = false;
@@ -705,6 +653,7 @@
       }
       if (count === 2) {
         twoFingerMode = null;
+        twoScrollAxis = null;
         pinchStepAccum = 0;
         twoStartCx = (padTouches[0].clientX + padTouches[1].clientX) / 2;
         twoStartCy = (padTouches[0].clientY + padTouches[1].clientY) / 2;
@@ -759,6 +708,7 @@
         }
       }
     } else if (count === 2 && maxFingers === 2) {
+      let pinchModeStarted = false;
       const t0 = padTouches[0];
       const t1 = padTouches[1];
       const p0 = prevTouches.get(t0.identifier);
@@ -784,14 +734,23 @@
           if (netPinch > 14 && netPinch >= netMove) {
             twoFingerMode = "pinch";
             pinchStepAccum = curDist - twoStartDist;
+            pinchModeStarted = true;
             showBadge("Масштаб");
           } else if (netMove > 10) {
             twoFingerMode = "scroll";
+            const netDx = Math.abs(curCx - twoStartCx);
+            const netDy = Math.abs(curCy - twoStartCy);
+            twoScrollAxis =
+              netDx > netDy * 1.2
+                ? "horizontal"
+                : "vertical";
           }
         }
 
         if (twoFingerMode === "pinch") {
-          pinchStepAccum += ddist;
+          if (!pinchModeStarted) {
+            pinchStepAccum += ddist;
+          }
           const stepPx = 18;
           while (Math.abs(pinchStepAccum) >= stepPx) {
             const dirSign = pinchStepAccum > 0 ? 1 : -1;
@@ -800,11 +759,13 @@
           }
         } else if (twoFingerMode === "scroll") {
           const dir = settings.naturalScroll ? 1 : -1;
-          const speed = Math.hypot(dcx, dcy);
+          const scrollDx = twoScrollAxis === "horizontal" ? dcx : 0;
+          const scrollDy = twoScrollAxis === "vertical" ? dcy : 0;
+          const speed = Math.hypot(scrollDx, scrollDy);
           const scrollBoost = 1 + Math.min(speed * 0.03, 1.5);
           const factor = settings.scrollSpeed * 10.0 * scrollBoost * dir;
-          const sdx = -dcx * factor;
-          const sdy = dcy * factor;
+          const sdx = -scrollDx * factor;
+          const sdy = scrollDy * factor;
           if (Math.abs(sdx) > 0.2 || Math.abs(sdy) > 0.2) {
             queueScroll(sdx, sdy);
           }
@@ -824,19 +785,22 @@
         }
       }
       if (matched > 0) {
-        threeFingerDx += sumDx / matched;
-        threeFingerDy += sumDy / matched;
+        const avgDx = sumDx / matched;
+        const avgDy = sumDy / matched;
+        totalMove += Math.hypot(avgDx, avgDy);
+        threeFingerDx += avgDx;
+        threeFingerDy += avgDy;
 
         if (Math.hypot(threeFingerDx, threeFingerDy) > 32) {
           threeFingerFired = true;
           haptic(18);
           if (Math.abs(threeFingerDx) > Math.abs(threeFingerDy)) {
             if (threeFingerDx > 0) {
-              send({ t: "g", n: "alt_tab" });
-              showBadge("Окно →");
+              send({ t: "g", n: "desktop_next" });
+              showBadge("Рабочий стол →");
             } else {
-              send({ t: "g", n: "alt_shift_tab" });
-              showBadge("← Окно");
+              send({ t: "g", n: "desktop_prev" });
+              showBadge("← Рабочий стол");
             }
           } else if (threeFingerDy < 0) {
             send({ t: "g", n: "task_view" });
@@ -868,7 +832,11 @@
           dragReleaseTimer = null;
           send({ t: "mu", b: "left" });
         }, 320);
-      } else if (duration < 300 && totalMove < (maxFingers === 2 ? 28 : 20)) {
+      } else if (
+        !threeFingerFired &&
+        duration < 300 &&
+        totalMove < (maxFingers === 2 ? 28 : 20)
+      ) {
         if (maxFingers === 1) {
           if (!dragLocked) {
             send({ t: "c", b: "left", d: false });

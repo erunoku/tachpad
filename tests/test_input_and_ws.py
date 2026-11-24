@@ -21,7 +21,9 @@ from app.win_input import (
     MOUSEEVENTF_RIGHTUP,
     MOUSEEVENTF_WHEEL,
     VK_CONTROL,
+    VK_LEFT,
     VK_LWIN,
+    VK_RIGHT,
     VK_TAB,
     WinInputController,
 )
@@ -91,6 +93,26 @@ def test_zoom_and_gestures() -> None:
     recorded.clear()
     assert ctrl.gesture("task_view") is True
     assert [e.ki.wVk for e in recorded] == [VK_LWIN, VK_TAB, VK_TAB, VK_LWIN]
+    recorded.clear()
+    assert ctrl.gesture("desktop_next") is True
+    assert [e.ki.wVk for e in recorded] == [
+        VK_LWIN,
+        VK_CONTROL,
+        VK_RIGHT,
+        VK_RIGHT,
+        VK_CONTROL,
+        VK_LWIN,
+    ]
+    recorded.clear()
+    assert ctrl.gesture("desktop_prev") is True
+    assert [e.ki.wVk for e in recorded] == [
+        VK_LWIN,
+        VK_CONTROL,
+        VK_LEFT,
+        VK_LEFT,
+        VK_CONTROL,
+        VK_LWIN,
+    ]
     assert ctrl.gesture("unknown") is False
 
 
