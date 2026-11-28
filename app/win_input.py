@@ -7,6 +7,8 @@ import sys
 from ctypes import wintypes
 from typing import Callable, Iterable
 
+from app.win_touch import TouchContact, WindowsTouchInjector
+
 # WinAPI Input Types
 INPUT_MOUSE = 0
 INPUT_KEYBOARD = 1
@@ -140,6 +142,13 @@ def _default_send_input(inputs: list[INPUT]) -> int:
     return ctypes.windll.user32.SendInput(len(inputs), arr, ctypes.sizeof(INPUT))
 
 
+def _default_set_cursor_position(x: int, y: int) -> bool:
+    """Move the cursor to absolute desktop coordinates."""
+    if sys.platform != "win32":
+        return True
+    return bool(ctypes.windll.user32.SetCursorPos(x, y))
+
+
 def _mouse_input(
     flags: int,
     dx: int = 0,
@@ -188,13 +197,18 @@ class WinInputController:
     def __init__(
         self,
         send_input_fn: Callable[[list[INPUT]], int] | None = None,
+        set_cursor_position_fn: Callable[[int, int], bool] | None = None,
+        touch_injector: WindowsTouchInjector | None = None,
     ) -> None:
         self._send_input = send_input_fn or _default_send_input
+        self._set_cursor_position = set_cursor_position_fn or _default_set_cursor_position
+        self._touch_injector = touch_injector or WindowsTouchInjector()
         self._rem_x: float = 0.0
         self._rem_y: float = 0.0
         self._scroll_rem_x: float = 0.0
         self._scroll_rem_y: float = 0.0
         self._pressed_buttons: set[str] = set()
+        self._touches: dict[int, tuple[int, int, int]] = {}
 
     def move(self, dx: float, dy: float) -> None:
         """Move cursor by relative (dx, dy) pixels, keeping subpixel remainders."""
@@ -207,6 +221,69 @@ class WinInputController:
         if ix == 0 and iy == 0:
             return
         self._send_input([_mouse_input(MOUSEEVENTF_MOVE, dx=ix, dy=iy)])
+
+    def move_absolute(self, x: int, y: int) -> None:
+        """Move cursor to absolute desktop coordinates."""
+        self._set_cursor_position(x, y)
+
+    def initialize_touch(self) -> None:
+        """Enable Windows native touch input."""
+        self._touch_injector.initialize()
+
+    def _allocate_touch_id(self) -> int:
+        used_ids = {contact[0] for contact in self._touches.values()}
+        for pointer_id in range(1, 11):
+            if pointer_id not in used_ids:
+                return pointer_id
+        raise ValueError("Maximum active touch contacts reached")
+
+    def _inject_touch_frame(self, changed_id: int, phase: str) -> None:
+        contacts = [
+            TouchContact(
+                pointer_id=pointer_id,
+                x=x,
+                y=y,
+                phase=phase if client_id == changed_id else "update",
+            )
+            for client_id, (pointer_id, x, y) in self._touches.items()
+        ]
+        contacts.sort(key=lambda contact: contact.pointer_id)
+        self._touch_injector.inject(contacts)
+
+    def touch_down(self, client_id: int, x: int, y: int) -> None:
+        """Begin a native touch contact from a remote pointer."""
+        if client_id in self._touches:
+            raise ValueError("Touch contact is already active")
+        self._touches[client_id] = (self._allocate_touch_id(), x, y)
+        try:
+            self._inject_touch_frame(client_id, "down")
+        except Exception:
+            self._touches.pop(client_id, None)
+            raise
+
+    def touch_move(self, client_id: int, x: int, y: int) -> None:
+        """Update a native touch contact."""
+        current = self._touches.get(client_id)
+        if current is None:
+            return
+        self._touches[client_id] = (current[0], x, y)
+        try:
+            self._inject_touch_frame(client_id, "update")
+        except Exception:
+            self._touches[client_id] = current
+            raise
+
+    def touch_up(self, client_id: int, x: int, y: int) -> None:
+        """End a native touch contact."""
+        current = self._touches.get(client_id)
+        if current is None:
+            return
+        self._touches[client_id] = (current[0], x, y)
+        try:
+            self._inject_touch_frame(client_id, "update")
+            self._inject_touch_frame(client_id, "up")
+        finally:
+            self._touches.pop(client_id, None)
 
     def click(self, button: str = "left", double: bool = False) -> None:
         """Perform a single or double click for left/right/middle button."""
@@ -238,9 +315,7 @@ class WinInputController:
         self._send_input([_mouse_input(flags[1])])
 
     def release_all(self) -> None:
-        """Release any mouse buttons currently held down (safety cleanup)."""
-        if not self._pressed_buttons:
-            return
+        """Release any mouse buttons and native touch contacts (safety cleanup)."""
         events: list[INPUT] = []
         for button in list(self._pressed_buttons):
             flags = _BUTTON_FLAGS.get(button)
@@ -249,6 +324,8 @@ class WinInputController:
             self._pressed_buttons.discard(button)
         if events:
             self._send_input(events)
+        for client_id, (_, x, y) in list(self._touches.items()):
+            self.touch_up(client_id, x, y)
 
     def scroll(self, dy: float = 0.0, dx: float = 0.0) -> None:
         """Scroll vertically and/or horizontally in WHEEL_DELTA-scaled units."""

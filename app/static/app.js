@@ -10,6 +10,11 @@
   const keyboardBar = document.getElementById("keyboardBar");
   const typedPreview = document.getElementById("typedPreview");
   const buttonsRow = document.querySelector(".buttons-row");
+  const screenBtn = document.getElementById("screenBtn");
+  const screenView = document.getElementById("screenView");
+  const screenImage = document.getElementById("screenImage");
+  const screenMessage = document.getElementById("screenMessage");
+  const screenHint = document.getElementById("screenHint");
   const fullscreenBtn = document.getElementById("fullscreenBtn");
   const settingsBtn = document.getElementById("settingsBtn");
   const settingsModal = document.getElementById("settingsModal");
@@ -146,6 +151,9 @@
       if (dragLocked) {
         send({ t: "md", b: "left" });
       }
+      if (screenViewOpen) {
+        requestNativeTouch();
+      }
       pingInterval = setInterval(() => {
         send({ t: "ping", ts: performance.now() });
       }, 3000);
@@ -158,12 +166,29 @@
           lastPongAt = performance.now();
           const rtt = Math.max(1, Math.round(lastPongAt - msg.ts));
           setStatus("connected", `Подключено • ${rtt} мс`);
+        } else if (msg.t === "error") {
+          nativeTouchReady = false;
+          screenMouseFallback = true;
+          clearTimeout(screenTouchInitTimer);
+          clearInterval(screenTouchHeartbeat);
+          screenTouchHeartbeat = null;
+          screenPointers.clear();
+          screenHint.textContent = "Режим курсора экрана (касания и перетаскивание)";
+          screenHint.classList.remove("error");
+          console.warn("Native touch input unavailable, using mouse fallback:", msg.message);
+        } else if (msg.t === "touch_ready") {
+          nativeTouchReady = true;
+          clearTimeout(screenTouchInitTimer);
+          screenHint.textContent = "Касания и мультитач передаются в Windows";
+          screenHint.classList.remove("error");
         }
       } catch (_) {}
     };
 
     ws.onclose = () => {
       clearInterval(pingInterval);
+      clearTimeout(screenTouchInitTimer);
+      nativeTouchReady = false;
       setStatus("disconnected", "Отключено");
       reconnectTimer = setTimeout(connect, 1200);
     };
@@ -490,21 +515,320 @@
     });
   }
 
-  // --- Fullscreen (Landscape) & Settings Modal ---
-  fullscreenBtn.addEventListener("click", async () => {
+  let screenViewOpen = false;
+  let previousKeyboardOpen = false;
+  let previousButtonsHidden = false;
+  let previousPreviewHidden = true;
+  let screenFrameTimer = null;
+  let screenFrameUrl = null;
+  let screenBounds = null;
+  const screenPointers = new Map();
+  let screenTouchHeartbeat = null;
+  let screenTouchInitTimer = null;
+  let nativeTouchReady = false;
+
+  function requestNativeTouch() {
+    if (!screenViewOpen || !ws || ws.readyState !== WebSocket.OPEN) return;
+    nativeTouchReady = false;
+    send({ t: "ti" });
+    clearTimeout(screenTouchInitTimer);
+    screenTouchInitTimer = setTimeout(() => {
+      if (screenViewOpen && !nativeTouchReady) {
+        screenHint.textContent = "Перезапусти сервер — он ещё не поддерживает нативные касания.";
+        screenHint.classList.add("error");
+      }
+    }, 2500);
+  }
+
+  function showScreenError(message) {
+    screenMessage.textContent = message;
+    screenMessage.classList.remove("hidden");
+    screenImage.classList.add("hidden");
+  }
+
+  async function loadScreenFrame() {
+    if (!screenViewOpen) return;
+
     try {
-      if (!document.fullscreenElement) {
-        await document.documentElement.requestFullscreen();
-        if (screen.orientation && screen.orientation.lock) {
-          await screen.orientation.lock("landscape").catch(() => {});
+      const response = await fetch(`./screen.jpg?ts=${Date.now()}`, { cache: "no-store" });
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+
+      screenBounds = {
+        left: Number(response.headers.get("X-Screen-Left")),
+        top: Number(response.headers.get("X-Screen-Top")),
+        width: Number(response.headers.get("X-Screen-Width")),
+        height: Number(response.headers.get("X-Screen-Height")),
+      };
+      if (!Number.isFinite(screenBounds.left) || !Number.isFinite(screenBounds.top) ||
+          !Number.isFinite(screenBounds.width) || !Number.isFinite(screenBounds.height) ||
+          screenBounds.width <= 0 || screenBounds.height <= 0) {
+        throw new Error("Invalid screen dimensions");
+      }
+
+      const frameUrl = URL.createObjectURL(await response.blob());
+      if (!screenViewOpen) {
+        URL.revokeObjectURL(frameUrl);
+        return;
+      }
+
+      const previousUrl = screenFrameUrl;
+      screenFrameUrl = frameUrl;
+      screenImage.onload = () => {
+        if (previousUrl) URL.revokeObjectURL(previousUrl);
+        screenMessage.classList.add("hidden");
+        screenImage.classList.remove("hidden");
+        if (screenViewOpen) {
+          screenFrameTimer = setTimeout(loadScreenFrame, 120);
         }
-      } else {
-        if (screen.orientation && screen.orientation.unlock) {
-          screen.orientation.unlock();
+      };
+      screenImage.onerror = () => {
+        URL.revokeObjectURL(frameUrl);
+        showScreenError("Не удалось отобразить экран ноутбука.");
+      };
+      screenImage.src = frameUrl;
+    } catch (error) {
+      showScreenError("Не удалось получить экран. Проверь сервер, зависимости и основной дисплей.");
+      console.error("Screen capture failed:", error);
+      if (screenViewOpen) {
+        screenFrameTimer = setTimeout(loadScreenFrame, 1500);
+      }
+    }
+  }
+
+  function getScreenPoint(event) {
+    if (!screenBounds || screenImage.classList.contains("hidden")) return null;
+
+    const rect = screenImage.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    let localX = event.clientX - rect.left;
+    let localY = event.clientY - rect.top;
+    let elementWidth = rect.width;
+    let elementHeight = rect.height;
+
+    if (document.body.classList.contains("manual-landscape") &&
+        window.matchMedia("(orientation: portrait)").matches) {
+      localX = event.clientY - rect.top;
+      localY = rect.right - event.clientX;
+      elementWidth = rect.height;
+      elementHeight = rect.width;
+    }
+
+    const screenRatio = screenBounds.width / screenBounds.height;
+    const elementRatio = elementWidth / elementHeight;
+    let displayWidth = elementWidth;
+    let displayHeight = elementHeight;
+    let offsetX = 0;
+    let offsetY = 0;
+
+    if (elementRatio > screenRatio) {
+      displayWidth = elementHeight * screenRatio;
+      offsetX = (elementWidth - displayWidth) / 2;
+    } else {
+      displayHeight = elementWidth / screenRatio;
+      offsetY = (elementHeight - displayHeight) / 2;
+    }
+
+    const x = localX - offsetX;
+    const y = localY - offsetY;
+    if (x < 0 || y < 0 || x > displayWidth || y > displayHeight) return null;
+
+    return {
+      x: screenBounds.left + Math.round((x / displayWidth) * (screenBounds.width - 1)),
+      y: screenBounds.top + Math.round((y / displayHeight) * (screenBounds.height - 1)),
+    };
+  }
+
+  function releaseScreenPointer(pointerId) {
+    if (pointerId !== screenPointerId) return;
+    screenPointerId = null;
+    if (screenPointerHeld) {
+      screenPointerHeld = false;
+      send({ t: "mu", b: "left" });
+    }
+  }
+
+  let screenMouseFallback = false;
+
+  screenView.addEventListener("pointerdown", (event) => {
+    if (!screenViewOpen || screenPointers.size >= 10 || event.button !== 0) return;
+    const point = getScreenPoint(event);
+    if (!point) return;
+
+    event.preventDefault();
+    if (screenMouseFallback) {
+      if (screenPointerId !== null) return;
+      screenPointerId = event.pointerId;
+      screenPointerHeld = true;
+      screenView.setPointerCapture(event.pointerId);
+      send({ t: "ma", x: point.x, y: point.y });
+      send({ t: "md", b: "left" });
+      return;
+    }
+    screenPointers.set(event.pointerId, point);
+    screenView.setPointerCapture(event.pointerId);
+    send({ t: "td", id: event.pointerId, ...point });
+    if (screenTouchHeartbeat === null) {
+      screenTouchHeartbeat = setInterval(() => {
+        const firstContact = screenPointers.entries().next().value;
+        if (firstContact) {
+          const [pointerId, currentPoint] = firstContact;
+          send({ t: "tm", id: pointerId, ...currentPoint });
         }
+      }, 100);
+    }
+  });
+
+  screenView.addEventListener("pointermove", (event) => {
+    if (screenMouseFallback) {
+      if (event.pointerId !== screenPointerId) return;
+      event.preventDefault();
+      const point = getScreenPoint(event);
+      if (point) {
+        send({ t: "ma", x: point.x, y: point.y });
+      }
+      return;
+    }
+    if (!screenPointers.has(event.pointerId)) return;
+    event.preventDefault();
+    const point = getScreenPoint(event);
+    if (point) {
+      screenPointers.set(event.pointerId, point);
+      send({ t: "tm", id: event.pointerId, ...point });
+    }
+  });
+
+  function finishScreenPointer(event) {
+    if (screenMouseFallback) {
+      releaseScreenPointer(event.pointerId);
+      return;
+    }
+    const previousPoint = screenPointers.get(event.pointerId);
+    if (!previousPoint) return;
+    const point = getScreenPoint(event) || previousPoint;
+    if (point.x !== previousPoint.x || point.y !== previousPoint.y) {
+      send({ t: "tm", id: event.pointerId, ...point });
+    }
+    send({ t: "tu", id: event.pointerId, ...point });
+    screenPointers.delete(event.pointerId);
+    if (screenPointers.size === 0) {
+      clearInterval(screenTouchHeartbeat);
+      screenTouchHeartbeat = null;
+    }
+  }
+
+  screenView.addEventListener("pointerup", finishScreenPointer);
+  screenView.addEventListener("pointercancel", finishScreenPointer);
+  screenView.addEventListener("lostpointercapture", finishScreenPointer);
+
+  function stopScreenViewer() {
+    for (const [pointerId, point] of screenPointers) {
+      send({ t: "tu", id: pointerId, ...point });
+      if (screenView.hasPointerCapture && screenView.hasPointerCapture(pointerId)) {
+        screenView.releasePointerCapture(pointerId);
+      }
+    }
+    screenPointers.clear();
+    clearInterval(screenTouchHeartbeat);
+    screenTouchHeartbeat = null;
+    clearTimeout(screenTouchInitTimer);
+    nativeTouchReady = false;
+    screenViewOpen = false;
+    clearTimeout(screenFrameTimer);
+    screenImage.onload = null;
+    screenImage.onerror = null;
+    screenImage.removeAttribute("src");
+    if (screenFrameUrl) {
+      URL.revokeObjectURL(screenFrameUrl);
+      screenFrameUrl = null;
+    }
+  }
+
+  screenBtn.addEventListener("click", () => {
+    if (screenViewOpen) {
+      stopScreenViewer();
+      screenView.classList.add("hidden");
+      screenBtn.classList.remove("active");
+      keyboardBtn.classList.remove("hidden");
+      keyboardBtn.classList.toggle("active", previousKeyboardOpen);
+      keyboardBar.classList.toggle("hidden", !previousKeyboardOpen);
+      pad.classList.toggle("hidden", previousKeyboardOpen);
+      if (buttonsRow) buttonsRow.classList.toggle("hidden", previousButtonsHidden);
+      typedPreview.classList.toggle("hidden", previousPreviewHidden);
+      return;
+    }
+
+    previousKeyboardOpen = !keyboardBar.classList.contains("hidden");
+    previousButtonsHidden = buttonsRow ? buttonsRow.classList.contains("hidden") : false;
+    previousPreviewHidden = typedPreview.classList.contains("hidden");
+    screenViewOpen = true;
+    screenBtn.classList.add("active");
+    keyboardBtn.classList.remove("active");
+    keyboardBtn.classList.add("hidden");
+    keyboardBar.classList.add("hidden");
+    typedPreview.classList.add("hidden");
+    pad.classList.add("hidden");
+    if (buttonsRow) buttonsRow.classList.remove("hidden");
+    screenView.classList.remove("hidden");
+    showScreenError("Подключение к экрану ноутбука...");
+    requestNativeTouch();
+    loadScreenFrame();
+  });
+
+  // --- Fullscreen (Landscape) & Settings Modal ---
+  let manualLandscape = false;
+
+  function setManualLandscape(enabled) {
+    manualLandscape = enabled;
+    document.body.classList.toggle("manual-landscape", enabled);
+    fullscreenBtn.classList.toggle("active", enabled);
+  }
+
+  fullscreenBtn.addEventListener("click", async () => {
+    if (manualLandscape) {
+      setManualLandscape(false);
+      if (screen.orientation && screen.orientation.unlock) {
+        screen.orientation.unlock();
+      }
+      if (document.fullscreenElement && document.exitFullscreen) {
         await document.exitFullscreen();
       }
-    } catch (_) {}
+      return;
+    }
+
+    if (document.fullscreenElement) {
+      if (screen.orientation && screen.orientation.unlock) {
+        screen.orientation.unlock();
+      }
+      await document.exitFullscreen();
+      return;
+    }
+
+    let fullscreenStarted = false;
+    if (document.documentElement.requestFullscreen) {
+      try {
+        await document.documentElement.requestFullscreen();
+        fullscreenStarted = true;
+      } catch (_) {
+        // Fall back to rotating the interface when fullscreen is unavailable.
+      }
+    }
+
+    if (screen.orientation && screen.orientation.lock) {
+      try {
+        await screen.orientation.lock("landscape");
+        return;
+      } catch (_) {
+        // iOS Safari does not allow orientation locking; use the CSS fallback.
+      }
+    }
+
+    if (window.matchMedia("(orientation: portrait)").matches) {
+      setManualLandscape(true);
+    } else if (!fullscreenStarted) {
+      setManualLandscape(true);
+    }
   });
 
   settingsBtn.addEventListener("click", () => {
