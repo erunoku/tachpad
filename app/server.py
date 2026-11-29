@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
+from app.screen_capture import ScreenFrame, capture_screen_frame
 from app.win_input import WinInputController
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -18,7 +21,30 @@ STATIC_DIR = Path(__file__).resolve().parent / "static"
 def _dispatch_message(controller: WinInputController, msg: dict[str, Any]) -> dict[str, Any] | None:
     """Route a single decoded WebSocket message to the input controller."""
     msg_type = msg.get("t")
-    if msg_type == "m":
+    if msg_type == "ti":
+        controller.initialize_touch()
+        return {"t": "touch_ready"}
+    elif msg_type == "td":
+        controller.touch_down(
+            int(msg.get("id", 0)),
+            int(msg.get("x", 0)),
+            int(msg.get("y", 0)),
+        )
+    elif msg_type == "tm":
+        controller.touch_move(
+            int(msg.get("id", 0)),
+            int(msg.get("x", 0)),
+            int(msg.get("y", 0)),
+        )
+    elif msg_type == "tu":
+        controller.touch_up(
+            int(msg.get("id", 0)),
+            int(msg.get("x", 0)),
+            int(msg.get("y", 0)),
+        )
+    elif msg_type == "ma":
+        controller.move_absolute(int(msg.get("x", 0)), int(msg.get("y", 0)))
+    elif msg_type == "m":
         controller.move(float(msg.get("dx", 0.0)), float(msg.get("dy", 0.0)))
     elif msg_type == "c":
         controller.click(
@@ -52,7 +78,10 @@ def _dispatch_message(controller: WinInputController, msg: dict[str, Any]) -> di
     return None
 
 
-def create_app(controller: WinInputController | None = None) -> FastAPI:
+def create_app(
+    controller: WinInputController | None = None,
+    screen_capture_fn: Callable[[], ScreenFrame] = capture_screen_frame,
+) -> FastAPI:
     """Create and configure the FastAPI application."""
     ctrl = controller or WinInputController()
     application = FastAPI(title="Phone Touchpad", version="1.0.0")
@@ -80,6 +109,24 @@ def create_app(controller: WinInputController | None = None) -> FastAPI:
     async def health() -> dict[str, str]:
         return {"status": "ok"}
 
+    @application.get("/screen.jpg", include_in_schema=False)
+    async def screen_frame(monitor: int | None = None) -> Response:
+        if monitor is not None:
+            frame = await run_in_threadpool(screen_capture_fn, monitor)
+        else:
+            frame = await run_in_threadpool(screen_capture_fn)
+        return Response(
+            content=frame.data,
+            media_type="image/jpeg",
+            headers={
+                "Cache-Control": "no-store",
+                "X-Screen-Left": str(frame.left),
+                "X-Screen-Top": str(frame.top),
+                "X-Screen-Width": str(frame.width),
+                "X-Screen-Height": str(frame.height),
+            },
+        )
+
     @application.websocket("/ws")
     async def websocket_endpoint(websocket: WebSocket) -> None:
         await websocket.accept()
@@ -92,7 +139,11 @@ def create_app(controller: WinInputController | None = None) -> FastAPI:
                     continue
                 if not isinstance(msg, dict):
                     continue
-                reply = _dispatch_message(ctrl, msg)
+                try:
+                    reply = _dispatch_message(ctrl, msg)
+                except (OSError, ValueError) as exc:
+                    await websocket.send_json({"t": "error", "message": str(exc)})
+                    continue
                 if reply is not None:
                     await websocket.send_json(reply)
         except WebSocketDisconnect:
