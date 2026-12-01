@@ -1,8 +1,8 @@
-const CACHE_NAME = "phone-touchpad-v34";
+const CACHE_NAME = "phone-touchpad-v35";
 const ASSETS = [
   "./",
-  "./style.css?v=34",
-  "./app.js?v=34",
+  "./style.css?v=35",
+  "./app.js?v=35",
   "./icon-192.png",
   "./icon-512.png"
 ];

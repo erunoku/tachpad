@@ -255,6 +255,7 @@
     let repeatDelayTimer = null;
     let repeatTickTimer = null;
     let typedText = "";
+    let prevNativeValue = "";
 
     function updateTypedPreview(action, value = "") {
       if (action === "text") {
@@ -266,13 +267,49 @@
       } else if (action === "clear" || action === "enter" || action === "escape") {
         typedText = "";
       }
+      prevNativeValue = typedText;
       if (typedPreview) {
-        typedPreview.textContent = typedText;
+        typedPreview.value = typedText;
       }
     }
 
     if (typedPreview) {
-      typedPreview.addEventListener("click", () => updateTypedPreview("clear"));
+      const syncNativeDiff = (nextValue) => {
+        let common = 0;
+        const minLen = Math.min(prevNativeValue.length, nextValue.length);
+        while (common < minLen && prevNativeValue[common] === nextValue[common]) {
+          common++;
+        }
+        const deleted = prevNativeValue.length - common;
+        for (let i = 0; i < deleted; i++) {
+          send({ t: "key", k: "backspace" });
+        }
+        const added = nextValue.slice(common);
+        if (added) {
+          send({ t: "text", v: added });
+        }
+        prevNativeValue = nextValue;
+        typedText = nextValue.slice(-60);
+      };
+
+      typedPreview.addEventListener("input", (e) => {
+        if (e.isComposing) return;
+        syncNativeDiff(typedPreview.value);
+      });
+
+      typedPreview.addEventListener("compositionend", () => {
+        syncNativeDiff(typedPreview.value);
+      });
+
+      typedPreview.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          send({ t: "key", k: "enter" });
+          updateTypedPreview("clear");
+        } else if (e.key === "Backspace" && typedPreview.value === "") {
+          send({ t: "key", k: "backspace" });
+        }
+      });
     }
 
     function stopKeyRepeat() {
@@ -337,6 +374,7 @@
           { label: "Win", mod: "win", cls: "mod" },
           { label: "Alt", mod: "alt", cls: "mod" },
           { label: "Space", code: "space", cls: "space" },
+          { label: "📱", action: "native", cls: "mod" },
           { label: "←", code: "left", fnLabel: "Home", fnCode: "home", cls: "arrow" },
           { label: "↓", code: "down", fnLabel: "PgDn", fnCode: "pgdn", cls: "arrow" },
           { label: "→", code: "right", fnLabel: "End", fnCode: "end", cls: "arrow" },
@@ -373,6 +411,7 @@
           { label: "Win", mod: "win", cls: "mod" },
           { label: "Alt", mod: "alt", cls: "mod" },
           { label: "Пробел", code: "space", cls: "space" },
+          { label: "📱", action: "native", cls: "mod" },
           { label: "←", code: "left", fnLabel: "Home", fnCode: "home", cls: "arrow" },
           { label: "↓", code: "down", fnLabel: "PgDn", fnCode: "pgdn", cls: "arrow" },
           { label: "→", code: "right", fnLabel: "End", fnCode: "end", cls: "arrow" },
@@ -445,6 +484,16 @@
             if (def.action === "fn") {
               kbdFn = !kbdFn;
               renderKeyboard();
+              return;
+            }
+            if (def.action === "native") {
+              if (typedPreview) {
+                if (document.activeElement === typedPreview) {
+                  typedPreview.blur();
+                } else {
+                  typedPreview.focus();
+                }
+              }
               return;
             }
             if (def.mod) {

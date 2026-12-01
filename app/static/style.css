@@ -66,13 +66,18 @@ html, body {
   text-overflow: ellipsis;
   direction: ltr;
   text-align: left;
-  cursor: pointer;
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
 }
 
-.typed-preview:empty::before {
-  content: "Текст...";
+.typed-preview:focus {
+  border-color: var(--accent);
+}
+
+.typed-preview::placeholder {
   color: var(--muted);
-  opacity: 0.6;
+  opacity: 0.65;
 }
 
 .status-pill {
@@ -110,6 +115,24 @@ html, body {
   gap: 8px;
 }
 
+@media (max-width: 390px) {
+  .topbar-actions {
+    gap: 4px;
+  }
+
+  .topbar-actions .icon-btn {
+    min-width: 32px;
+    padding: 0 7px;
+  }
+
+  .status-pill {
+    gap: 5px;
+    padding: 5px 8px;
+    max-width: calc(100% - 16px);
+    font-size: 11px;
+  }
+}
+
 .icon-btn {
   display: inline-flex;
   align-items: center;
@@ -145,6 +168,53 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+.screen-view {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: #000;
+  touch-action: none;
+}
+
+.screen-view img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.screen-message {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  color: var(--text);
+  font-size: 14px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.screen-hint {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: rgba(13, 17, 23, 0.75);
+  color: var(--text);
+  font-size: 11px;
+  pointer-events: none;
+}
+
+.screen-hint.error {
+  color: #fca5a5;
 }
 
 .pad-hints {
@@ -378,6 +448,7 @@ html, body {
   .icon-btn {
     height: 32px;
     min-width: 32px;
+    padding: 0 8px;
   }
 
   .status-pill {
@@ -387,6 +458,26 @@ html, body {
 
   .buttons-row {
     height: 46px;
+  }
+}
+
+@media (orientation: portrait) {
+  body.manual-landscape .app,
+  body.manual-landscape .modal-backdrop {
+    position: fixed;
+    top: 0;
+    left: 100vw;
+    right: auto;
+    bottom: auto;
+    width: 100dvh;
+    height: 100vw;
+    transform: rotate(90deg);
+    transform-origin: top left;
+  }
+
+  body.manual-landscape .app {
+    z-index: 1;
+    padding: env(safe-area-inset-left, 8px) 10px env(safe-area-inset-right, 10px);
   }
 }
 
