@@ -21,7 +21,20 @@
   const closeSettingsBtn = document.getElementById("closeSettingsBtn");
   const reconnectBtn = document.getElementById("reconnectBtn");
   const leftBtn = document.getElementById("leftBtn");
+  const middleBtn = document.getElementById("middleBtn");
   const rightBtn = document.getElementById("rightBtn");
+  const themeColorMeta = document.getElementById("themeColorMeta");
+  const zenFab = document.getElementById("zenFab");
+  const zenStatusDot = document.getElementById("zenStatusDot");
+  const fullLeftBtn = document.getElementById("fullLeftBtn");
+  const fullRightBtn = document.getElementById("fullRightBtn");
+  const fullMiddleBtn = document.getElementById("fullMiddleBtn");
+  const fullDblBtn = document.getElementById("fullDblBtn");
+  const fullDragBtn = document.getElementById("fullDragBtn");
+  const fullScrollStrip = document.getElementById("fullScrollStrip");
+  const quickBar = document.getElementById("quickBar");
+  const layoutGrid = document.getElementById("layoutGrid");
+  const themeGrid = document.getElementById("themeGrid");
 
   const sensRange = document.getElementById("sensRange");
   const sensVal = document.getElementById("sensVal");
@@ -33,6 +46,13 @@
   const threeFingerSelect = document.getElementById("threeFingerSelect");
 
   const STORAGE_KEY = "phone_touchpad_settings_v1";
+  const VALID_LAYOUTS = new Set(["classic", "clean", "zen", "split", "pro", "top-buttons"]);
+  const THEME_COLORS = {
+    dark: "#0d1117",
+    amoled: "#000000",
+    mac: "#e5e7eb",
+    cyber: "#070b18",
+  };
   const settings = {
     sensitivity: 1.6,
     scrollSpeed: 1.2,
@@ -40,7 +60,33 @@
     naturalScroll: true,
     vibrate: true,
     threeFingerAction: "windows",
+    layout: "classic",
+    theme: "dark",
   };
+
+  function applyAppearance() {
+    const layout = VALID_LAYOUTS.has(settings.layout) ? settings.layout : "classic";
+    const theme = Object.prototype.hasOwnProperty.call(THEME_COLORS, settings.theme)
+      ? settings.theme
+      : "dark";
+    settings.layout = layout;
+    settings.theme = theme;
+    document.body.dataset.layout = layout;
+    document.body.dataset.theme = theme;
+    if (themeColorMeta) {
+      themeColorMeta.setAttribute("content", THEME_COLORS[theme]);
+    }
+    if (layoutGrid) {
+      layoutGrid.querySelectorAll("[data-layout]").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.layout === layout);
+      });
+    }
+    if (themeGrid) {
+      themeGrid.querySelectorAll("[data-theme]").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.theme === theme);
+      });
+    }
+  }
 
   function loadSettings() {
     try {
@@ -57,6 +103,7 @@
     if (threeFingerSelect) {
       threeFingerSelect.value = settings.threeFingerAction || "windows";
     }
+    applyAppearance();
   }
 
   function saveSettings() {
@@ -101,6 +148,31 @@
     });
   }
 
+  if (layoutGrid) {
+    layoutGrid.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-layout]");
+      if (!btn) return;
+      settings.layout = btn.dataset.layout;
+      applyAppearance();
+      saveSettings();
+      haptic(10);
+      if (settings.layout === "zen") {
+        showBadge("Весь экран: меню ⚙ в углу");
+      }
+    });
+  }
+
+  if (themeGrid) {
+    themeGrid.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-theme]");
+      if (!btn) return;
+      settings.theme = btn.dataset.theme;
+      applyAppearance();
+      saveSettings();
+      haptic(10);
+    });
+  }
+
   function haptic(ms = 12) {
     if (settings.vibrate && navigator.vibrate) {
       navigator.vibrate(ms);
@@ -125,6 +197,9 @@
   function setStatus(state, text) {
     statusDot.className = "status-dot " + state;
     statusText.textContent = text;
+    if (zenStatusDot) {
+      zenStatusDot.className = "status-dot " + state;
+    }
   }
 
   let pendingMoveDx = 0;
@@ -270,6 +345,9 @@
     if (dragLocked === nextState) return;
     dragLocked = nextState;
     dragLockBtn.classList.toggle("active", dragLocked);
+    if (fullDragBtn) {
+      fullDragBtn.classList.toggle("active", dragLocked);
+    }
     send({ t: dragLocked ? "md" : "mu", b: "left" });
     haptic(15);
     showBadge(dragLocked ? "Drag Lock: ВКЛ" : "Drag Lock: ВЫКЛ");
@@ -305,7 +383,99 @@
   }
 
   bindMouseButton(leftBtn, "left");
+  if (middleBtn) bindMouseButton(middleBtn, "middle");
   bindMouseButton(rightBtn, "right");
+
+  if (fullLeftBtn) bindMouseButton(fullLeftBtn, "left");
+  if (fullRightBtn) bindMouseButton(fullRightBtn, "right");
+  if (fullMiddleBtn) bindMouseButton(fullMiddleBtn, "middle");
+
+  if (fullDblBtn) {
+    fullDblBtn.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      fullDblBtn.classList.add("pressed");
+      send({ t: "c", b: "left", d: true });
+      haptic(14);
+      setTimeout(() => fullDblBtn.classList.remove("pressed"), 140);
+    });
+  }
+
+  if (fullDragBtn) {
+    fullDragBtn.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      setDragLock(!dragLocked);
+    });
+  }
+
+  if (quickBar) {
+    quickBar.addEventListener("pointerdown", (e) => {
+      const btn = e.target.closest(".quick-btn");
+      if (!btn) return;
+      e.preventDefault();
+      const gesture = btn.dataset.gesture;
+      const combo = btn.dataset.combo;
+      if (gesture) {
+        send({ t: "g", n: gesture });
+        haptic(10);
+      } else if (combo) {
+        const parts = combo.split("+");
+        const key = parts.pop();
+        send({ t: "combo", m: parts, k: key });
+        haptic(10);
+        showBadge(btn.textContent.trim());
+      }
+    });
+  }
+
+  if (fullScrollStrip) {
+    let stripTouchId = null;
+    let stripPrev = null;
+
+    const resetStripScroll = () => {
+      stripTouchId = null;
+      stripPrev = null;
+      fullScrollStrip.classList.remove("active");
+    };
+
+    fullScrollStrip.addEventListener("touchstart", (e) => {
+      e.preventDefault();
+      if (e.changedTouches.length === 0) return;
+      const t = e.changedTouches[0];
+      stripTouchId = t.identifier;
+      stripPrev = getPadCoords(t);
+      fullScrollStrip.classList.add("active");
+    }, { passive: false });
+
+    fullScrollStrip.addEventListener("touchmove", (e) => {
+      if (stripTouchId === null || !stripPrev) return;
+      e.preventDefault();
+      for (let i = 0; i < e.touches.length; i++) {
+        const t = e.touches[i];
+        if (t.identifier !== stripTouchId) continue;
+        const cur = getPadCoords(t);
+        const dir = settings.naturalScroll ? 1 : -1;
+        const dx = (cur.x - stripPrev.x) * settings.scrollSpeed * 10.0 * dir;
+        const dy = (cur.y - stripPrev.y) * settings.scrollSpeed * 10.0 * dir;
+        stripPrev = cur;
+        if (Math.abs(dx) > 0.2 || Math.abs(dy) > 0.2) {
+          queueScroll(dx, dy);
+        }
+        break;
+      }
+    }, { passive: false });
+
+    fullScrollStrip.addEventListener("touchend", (e) => {
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        if (e.changedTouches[i].identifier === stripTouchId) {
+          e.preventDefault();
+          resetStripScroll();
+          break;
+        }
+      }
+    }, { passive: false });
+
+    fullScrollStrip.addEventListener("touchcancel", resetStripScroll, { passive: false });
+  }
 
   // --- Built-in Mini Laptop Keyboard ---
   if (keyboardBtn && keyboardBar) {
@@ -617,6 +787,7 @@
     keyboardBtn.addEventListener("click", () => {
       const kbdOpen = !keyboardBar.classList.toggle("hidden");
       keyboardBtn.classList.toggle("active", kbdOpen);
+      document.body.classList.toggle("mode-keyboard", kbdOpen);
       if (typedPreview) {
         typedPreview.classList.toggle("hidden", !kbdOpen);
         if (!kbdOpen) updateTypedPreview("clear");
@@ -909,6 +1080,8 @@
       stopScreenViewer();
       screenView.classList.add("hidden");
       screenBtn.classList.remove("active");
+      document.body.classList.remove("mode-screen");
+      document.body.classList.toggle("mode-keyboard", previousKeyboardOpen);
       keyboardBtn.classList.remove("hidden");
       keyboardBtn.classList.toggle("active", previousKeyboardOpen);
       keyboardBar.classList.toggle("hidden", !previousKeyboardOpen);
@@ -922,6 +1095,8 @@
     previousButtonsHidden = buttonsRow ? buttonsRow.classList.contains("hidden") : false;
     previousPreviewHidden = typedPreview.classList.contains("hidden");
     screenViewOpen = true;
+    document.body.classList.add("mode-screen");
+    document.body.classList.remove("mode-keyboard");
     screenBtn.classList.add("active");
     keyboardBtn.classList.remove("active");
     keyboardBtn.classList.add("hidden");
@@ -993,6 +1168,13 @@
   settingsBtn.addEventListener("click", () => {
     settingsModal.classList.remove("hidden");
   });
+
+  if (zenFab) {
+    zenFab.addEventListener("click", () => {
+      settingsModal.classList.remove("hidden");
+      haptic(10);
+    });
+  }
 
   closeSettingsBtn.addEventListener("click", () => {
     settingsModal.classList.add("hidden");

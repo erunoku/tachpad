@@ -5,15 +5,22 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="theme-color" content="#0d1117">
+  <meta name="theme-color" id="themeColorMeta" content="#0d1117">
   <title>Phone Touchpad</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
   <link rel="apple-touch-icon" href="./icon-192.png">
-  <link rel="stylesheet" href="./style.css?v=37">
+  <link rel="stylesheet" href="./style.css?v=38">
 </head>
 <body>
   <div class="app">
+    <button class="zen-fab" id="zenFab" type="button" title="Меню и дизайн" aria-label="Настройки тачпада">
+      <span class="status-dot" id="zenStatusDot"></span>
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+        <circle cx="12" cy="12" r="3"/>
+        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.02 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+      </svg>
+    </button>
     <header class="topbar">
       <div class="status-pill" id="statusPill">
         <span class="status-dot" id="statusDot"></span>
@@ -63,8 +70,39 @@
       <div class="gesture-badge" id="gestureBadge"></div>
     </main>
 
+    <section class="full-buttons-pad" id="fullButtonsPad" aria-label="Полноэкранные кнопки мыши">
+      <div class="full-main-btns">
+        <button class="mouse-btn full-btn" id="fullLeftBtn" type="button">
+          <span class="full-btn-title">ЛКМ</span>
+          <span class="full-btn-sub">Удержание / клик</span>
+        </button>
+        <button class="mouse-btn full-btn" id="fullRightBtn" type="button">
+          <span class="full-btn-title">ПКМ</span>
+          <span class="full-btn-sub">Контекстное меню</span>
+        </button>
+      </div>
+      <div class="full-aux-row">
+        <button class="mouse-btn full-aux-btn" id="fullMiddleBtn" type="button">СКМ</button>
+        <button class="mouse-btn full-aux-btn" id="fullDblBtn" type="button">2× ЛКМ</button>
+        <button class="mouse-btn full-aux-btn" id="fullDragBtn" type="button">Drag Lock</button>
+      </div>
+      <div class="full-scroll-strip" id="fullScrollStrip">
+        <span>↕ Свайп для прокрутки</span>
+      </div>
+    </section>
+
+    <section class="quick-bar" id="quickBar" aria-label="Быстрые действия">
+      <button class="quick-btn" type="button" data-gesture="back" title="Назад">←</button>
+      <button class="quick-btn" type="button" data-gesture="forward" title="Вперёд">→</button>
+      <button class="quick-btn" type="button" data-gesture="task_view" title="Все окна">Окна</button>
+      <button class="quick-btn" type="button" data-gesture="show_desktop" title="Свернуть окна">Стол</button>
+      <button class="quick-btn" type="button" data-combo="ctrl+c" title="Копировать">Копир.</button>
+      <button class="quick-btn" type="button" data-combo="ctrl+v" title="Вставить">Встав.</button>
+    </section>
+
     <footer class="buttons-row">
       <button class="mouse-btn" id="leftBtn" type="button">ЛКМ</button>
+      <button class="mouse-btn middle-btn" id="middleBtn" type="button">СКМ</button>
       <button class="mouse-btn" id="rightBtn" type="button">ПКМ</button>
     </footer>
   </div>
@@ -76,6 +114,58 @@
         <button class="icon-btn" id="closeSettingsBtn" type="button">✕</button>
       </div>
       <div class="modal-body">
+        <div class="setting-item">
+          <span>Дизайн тачпада</span>
+          <div class="layout-grid" id="layoutGrid">
+            <button class="layout-card" type="button" data-layout="classic">
+              <span class="layout-preview lp-classic"></span>
+              <span>Классика</span>
+            </button>
+            <button class="layout-card" type="button" data-layout="clean">
+              <span class="layout-preview lp-clean"></span>
+              <span>Без кнопок</span>
+            </button>
+            <button class="layout-card" type="button" data-layout="zen">
+              <span class="layout-preview lp-zen"></span>
+              <span>Весь экран</span>
+            </button>
+            <button class="layout-card" type="button" data-layout="split">
+              <span class="layout-preview lp-split"></span>
+              <span>Экран-кнопки</span>
+            </button>
+            <button class="layout-card" type="button" data-layout="pro">
+              <span class="layout-preview lp-pro"></span>
+              <span>Pro + панель</span>
+            </button>
+            <button class="layout-card" type="button" data-layout="top-buttons">
+              <span class="layout-preview lp-top-buttons"></span>
+              <span>Кнопки сверху</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="setting-item">
+          <span>Тема оформления</span>
+          <div class="theme-grid" id="themeGrid">
+            <button class="theme-chip" type="button" data-theme="dark">
+              <span class="theme-swatch ts-dark"></span>
+              <span>Тёмная</span>
+            </button>
+            <button class="theme-chip" type="button" data-theme="amoled">
+              <span class="theme-swatch ts-amoled"></span>
+              <span>AMOLED</span>
+            </button>
+            <button class="theme-chip" type="button" data-theme="mac">
+              <span class="theme-swatch ts-mac"></span>
+              <span>Mac</span>
+            </button>
+            <button class="theme-chip" type="button" data-theme="cyber">
+              <span class="theme-swatch ts-cyber"></span>
+              <span>Неон</span>
+            </button>
+          </div>
+        </div>
+
         <label class="setting-item">
           <div class="setting-row">
             <span>Чувствительность</span>
@@ -121,6 +211,6 @@
     </div>
   </div>
 
-  <script src="./app.js?v=37"></script>
+  <script src="./app.js?v=38"></script>
 </body>
 </html>

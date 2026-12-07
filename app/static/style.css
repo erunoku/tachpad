@@ -33,6 +33,7 @@ html, body {
 }
 
 .app {
+  position: relative;
   display: flex;
   flex-direction: column;
   width: 100%;
@@ -42,6 +43,7 @@ html, body {
 }
 
 .topbar {
+  order: 1;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -156,8 +158,10 @@ html, body {
 }
 
 .pad {
+  order: 2;
   position: relative;
   flex: 1;
+  min-height: 0;
   border-radius: 18px;
   background:
     radial-gradient(circle at 50% 45%, rgba(59, 130, 246, 0.06), transparent 65%),
@@ -171,6 +175,7 @@ html, body {
 }
 
 .screen-view {
+  order: 2;
   position: relative;
   flex: 1;
   min-height: 0;
@@ -252,11 +257,142 @@ html, body {
 }
 
 .buttons-row {
+  order: 4;
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px;
   height: 64px;
   flex-shrink: 0;
+}
+
+.middle-btn {
+  display: none;
+}
+
+.quick-bar {
+  order: 3;
+  display: none;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.quick-btn {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  padding: 0 6px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  touch-action: manipulation;
+}
+
+.quick-btn:active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.full-buttons-pad {
+  order: 2;
+  display: none;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.full-main-btns {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.full-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 18px;
+}
+
+.full-btn-title {
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.full-btn-sub {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.full-aux-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 8px;
+  height: 52px;
+  flex-shrink: 0;
+}
+
+.full-aux-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.full-scroll-strip {
+  height: 56px;
+  flex-shrink: 0;
+  border-radius: 14px;
+  border: 1px dashed var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+}
+
+.full-scroll-strip.active {
+  border-color: var(--accent);
+  color: var(--text);
+  background: var(--surface-hover);
+}
+
+.zen-fab {
+  display: none;
+  position: absolute;
+  top: max(10px, env(safe-area-inset-top));
+  right: 10px;
+  z-index: 20;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: rgba(22, 27, 34, 0.55);
+  backdrop-filter: blur(8px);
+  color: var(--text);
+  opacity: 0.55;
+  transition: opacity 0.15s ease;
+}
+
+.zen-fab:active {
+  opacity: 1;
 }
 
 .mouse-btn {
@@ -297,6 +433,7 @@ html, body {
 .modal {
   width: 100%;
   max-width: 440px;
+  max-height: 88dvh;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 20px;
@@ -310,6 +447,7 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-shrink: 0;
 }
 
 .modal-header h2 {
@@ -321,6 +459,194 @@ html, body {
   display: flex;
   flex-direction: column;
   gap: 14px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  padding-right: 2px;
+}
+
+/* Layout & Theme Pickers */
+.layout-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.layout-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 4px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.layout-card.active {
+  border-color: var(--accent);
+  background: rgba(59, 130, 246, 0.12);
+  color: var(--text);
+}
+
+.layout-preview {
+  position: relative;
+  width: 38px;
+  height: 52px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  overflow: hidden;
+  display: block;
+}
+
+.lp-classic::before,
+.lp-classic::after,
+.lp-clean::before,
+.lp-pro::before,
+.lp-pro::after,
+.lp-top-buttons::before,
+.lp-top-buttons::after,
+.lp-split::before,
+.lp-split::after {
+  content: "";
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  border-radius: 2px;
+}
+
+.lp-classic::before,
+.lp-clean::before {
+  top: 4px;
+  height: 4px;
+  background: var(--border);
+}
+
+.lp-classic::after {
+  bottom: 4px;
+  height: 10px;
+  background: linear-gradient(90deg, var(--accent) 47%, transparent 47%, transparent 53%, var(--accent) 53%);
+  opacity: 0.7;
+}
+
+.lp-clean::after {
+  content: "";
+  position: absolute;
+  inset: 11px 3px 4px;
+  border-radius: 3px;
+  border: 1px dashed var(--accent);
+  opacity: 0.5;
+}
+
+.lp-zen {
+  border-color: var(--accent);
+  background: linear-gradient(135deg, rgba(59, 130, 246, 0.22), transparent);
+}
+
+.lp-zen::after {
+  content: "";
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.lp-split::before {
+  top: 4px;
+  bottom: 14px;
+  background: linear-gradient(90deg, var(--accent) 46%, transparent 46%, transparent 54%, var(--accent) 54%);
+  opacity: 0.75;
+}
+
+.lp-split::after {
+  bottom: 4px;
+  height: 7px;
+  background: var(--border);
+}
+
+.lp-pro::before {
+  top: 4px;
+  height: 4px;
+  background: var(--border);
+}
+
+.lp-pro::after {
+  bottom: 4px;
+  height: 14px;
+  background: linear-gradient(180deg, var(--border) 0 4px, transparent 4px 6px, var(--accent) 6px 14px);
+  opacity: 0.75;
+}
+
+.lp-top-buttons::before {
+  top: 4px;
+  height: 4px;
+  background: var(--border);
+}
+
+.lp-top-buttons::after {
+  top: 10px;
+  height: 9px;
+  background: linear-gradient(90deg, var(--accent) 47%, transparent 47%, transparent 53%, var(--accent) 53%);
+  opacity: 0.7;
+}
+
+.theme-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.theme-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 4px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.theme-chip.active {
+  border-color: var(--accent);
+  color: var(--text);
+  background: rgba(59, 130, 246, 0.12);
+}
+
+.theme-swatch {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+.ts-dark {
+  background: linear-gradient(135deg, #161b22 50%, #3b82f6 50%);
+}
+
+.ts-amoled {
+  background: linear-gradient(135deg, #000000 55%, #38bdf8 55%);
+}
+
+.ts-mac {
+  background: linear-gradient(135deg, #f8fafc 55%, #2563eb 55%);
+  border-color: #94a3b8;
+}
+
+.ts-cyber {
+  background: linear-gradient(135deg, #070b18 50%, #06b6d4 50%);
 }
 
 .setting-item {
@@ -493,6 +819,14 @@ html, body {
   .buttons-row {
     height: 46px;
   }
+
+  .full-aux-row {
+    height: 42px;
+  }
+
+  .full-scroll-strip {
+    height: 44px;
+  }
 }
 
 @media (orientation: portrait) {
@@ -533,6 +867,7 @@ html, body {
 
 /* Built-in Mini Laptop Keyboard (full-area standalone view) */
 .laptop-kbd {
+  order: 2;
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -632,4 +967,123 @@ html, body {
   color: #fff;
   transform: translateY(1px);
   box-shadow: 0 1px 0 rgba(0, 0, 0, 0.55);
+}
+
+/* Touchpad Layout Presets (never hide topbar while keyboard/screen view is active) */
+body[data-layout="clean"]:not(.mode-keyboard):not(.mode-screen) .buttons-row {
+  display: none;
+}
+
+body[data-layout="zen"]:not(.mode-keyboard):not(.mode-screen) .app {
+  padding: 0;
+  gap: 0;
+}
+
+body[data-layout="zen"]:not(.mode-keyboard):not(.mode-screen) .topbar,
+body[data-layout="zen"]:not(.mode-keyboard):not(.mode-screen) .buttons-row {
+  display: none;
+}
+
+body[data-layout="zen"]:not(.mode-keyboard):not(.mode-screen) .pad {
+  border-radius: 0;
+  border: none;
+}
+
+body[data-layout="zen"]:not(.mode-keyboard):not(.mode-screen) .zen-fab {
+  display: inline-flex;
+}
+
+body[data-layout="split"]:not(.mode-keyboard):not(.mode-screen) .pad,
+body[data-layout="split"]:not(.mode-keyboard):not(.mode-screen) .buttons-row {
+  display: none;
+}
+
+body[data-layout="split"]:not(.mode-keyboard):not(.mode-screen) .full-buttons-pad {
+  display: flex;
+}
+
+body[data-layout="pro"]:not(.mode-keyboard):not(.mode-screen) .quick-bar {
+  display: flex;
+}
+
+body[data-layout="pro"]:not(.mode-keyboard):not(.mode-screen) .buttons-row {
+  grid-template-columns: 1fr 0.48fr 1fr;
+}
+
+body[data-layout="pro"]:not(.mode-keyboard):not(.mode-screen) .middle-btn {
+  display: block;
+}
+
+body[data-layout="top-buttons"]:not(.mode-keyboard):not(.mode-screen) .buttons-row {
+  order: 2;
+  height: 54px;
+  grid-template-columns: 1fr 0.48fr 1fr;
+}
+
+body[data-layout="top-buttons"]:not(.mode-keyboard):not(.mode-screen) .middle-btn {
+  display: block;
+}
+
+body[data-layout="top-buttons"]:not(.mode-keyboard):not(.mode-screen) .pad {
+  order: 3;
+}
+
+/* Visual Themes */
+body[data-theme="amoled"] {
+  --bg: #000000;
+  --surface: #07080b;
+  --surface-hover: #12151c;
+  --border: #1b2029;
+  --text: #f1f5f9;
+  --muted: #64748b;
+  --accent: #38bdf8;
+}
+
+body[data-theme="amoled"] .pad {
+  background: #000000;
+}
+
+body[data-theme="mac"] {
+  --bg: #e5e7eb;
+  --surface: #f8fafc;
+  --surface-hover: #e2e8f0;
+  --border: #cbd5e1;
+  --text: #0f172a;
+  --muted: #475569;
+  --accent: #2563eb;
+}
+
+body[data-theme="mac"] .pad {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.7), rgba(241, 245, 249, 0.95)),
+    var(--surface);
+}
+
+body[data-theme="mac"] .gesture-badge {
+  background: rgba(248, 250, 252, 0.92);
+}
+
+body[data-theme="mac"] .zen-fab {
+  background: rgba(248, 250, 252, 0.72);
+}
+
+body[data-theme="cyber"] {
+  --bg: #070b18;
+  --surface: #0d1428;
+  --surface-hover: #152140;
+  --border: #1e3a5f;
+  --text: #e0f2fe;
+  --muted: #7dd3fc;
+  --accent: #06b6d4;
+}
+
+body[data-theme="cyber"] .pad {
+  background-color: var(--surface);
+  background-image:
+    radial-gradient(rgba(6, 182, 212, 0.18) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+body[data-theme="cyber"] .mouse-btn.pressed {
+  box-shadow: 0 0 14px rgba(6, 182, 212, 0.35);
 }
