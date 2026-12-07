@@ -115,8 +115,56 @@
     statusText.textContent = text;
   }
 
+  let pendingMoveDx = 0;
+  let pendingMoveDy = 0;
+  let pendingScrollDx = 0;
+  let pendingScrollDy = 0;
+  let flushScheduled = false;
+
+  function round2(value) {
+    return Math.round(value * 100) / 100;
+  }
+
+  function scheduleFlush() {
+    if (!flushScheduled) {
+      flushScheduled = true;
+      requestAnimationFrame(flushMotion);
+    }
+  }
+
+  function flushMotion() {
+    flushScheduled = false;
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    if (ws.bufferedAmount > 4096) {
+      if (
+        Math.abs(pendingMoveDx) > 0.01 ||
+        Math.abs(pendingMoveDy) > 0.01 ||
+        Math.abs(pendingScrollDx) > 0.2 ||
+        Math.abs(pendingScrollDy) > 0.2
+      ) {
+        scheduleFlush();
+      }
+      return;
+    }
+    if (Math.abs(pendingMoveDx) > 0.01 || Math.abs(pendingMoveDy) > 0.01) {
+      ws.send(JSON.stringify({ t: "m", dx: round2(pendingMoveDx), dy: round2(pendingMoveDy) }));
+      pendingMoveDx = 0;
+      pendingMoveDy = 0;
+    }
+    if (Math.abs(pendingScrollDx) > 0.2 || Math.abs(pendingScrollDy) > 0.2) {
+      ws.send(JSON.stringify({ t: "s", dx: round2(pendingScrollDx), dy: round2(pendingScrollDy) }));
+      pendingScrollDx = 0;
+      pendingScrollDy = 0;
+    }
+  }
+
+  const DISCRETE_FLUSH_TYPES = new Set(["c", "md", "mu", "g", "z"]);
+
   function send(payload) {
     if (ws && ws.readyState === WebSocket.OPEN) {
+      if (payload && DISCRETE_FLUSH_TYPES.has(payload.t)) {
+        flushMotion();
+      }
       ws.send(JSON.stringify(payload));
     }
   }
@@ -155,6 +203,10 @@
         requestNativeTouch();
       }
       pingInterval = setInterval(() => {
+        if (performance.now() - lastPongAt > 8000) {
+          connect();
+          return;
+        }
         send({ t: "ping", ts: performance.now() });
       }, 3000);
     };
@@ -899,34 +951,7 @@
     connect();
   });
 
-  // --- Touchpad Gesture Engine (with rAF coalescing to eliminate lag) ---
-  let pendingMoveDx = 0;
-  let pendingMoveDy = 0;
-  let pendingScrollDx = 0;
-  let pendingScrollDy = 0;
-  let flushScheduled = false;
-
-  function flushMotion() {
-    flushScheduled = false;
-    if (Math.abs(pendingMoveDx) > 0.01 || Math.abs(pendingMoveDy) > 0.01) {
-      send({ t: "m", dx: pendingMoveDx, dy: pendingMoveDy });
-      pendingMoveDx = 0;
-      pendingMoveDy = 0;
-    }
-    if (Math.abs(pendingScrollDx) > 0.2 || Math.abs(pendingScrollDy) > 0.2) {
-      send({ t: "s", dx: pendingScrollDx, dy: pendingScrollDy });
-      pendingScrollDx = 0;
-      pendingScrollDy = 0;
-    }
-  }
-
-  function scheduleFlush() {
-    if (!flushScheduled) {
-      flushScheduled = true;
-      requestAnimationFrame(flushMotion);
-    }
-  }
-
+  // --- Touchpad Gesture Engine (rAF coalescing + backpressure + momentum) ---
   function queueMove(dx, dy) {
     pendingMoveDx += dx;
     pendingMoveDy += dy;
@@ -939,10 +964,26 @@
     scheduleFlush();
   }
 
+  function isManualLandscapeActive() {
+    return (
+      document.body.classList.contains("manual-landscape") &&
+      window.matchMedia("(orientation: portrait)").matches
+    );
+  }
+
+  function getPadCoords(touch) {
+    if (isManualLandscapeActive()) {
+      return { x: touch.clientY, y: -touch.clientX };
+    }
+    return { x: touch.clientX, y: touch.clientY };
+  }
+
   const prevTouches = new Map();
   let gestureStartTime = 0;
+  let lastMoveTime = 0;
   let maxFingers = 0;
   let totalMove = 0;
+  let cursorMoved = false;
 
   // Double-tap-and-drag & edge scroll state
   let lastTapTime = 0;
@@ -960,13 +1001,45 @@
     return false;
   }
 
-  // 2-finger pinch vs scroll state
+  // 2-finger pinch vs scroll state + inertia
   let twoFingerMode = null; // null | "scroll" | "pinch"
   let twoScrollAxis = null; // null | "vertical" | "horizontal"
   let twoStartCx = 0;
   let twoStartCy = 0;
   let twoStartDist = 0;
   let pinchStepAccum = 0;
+  let scrollVelX = 0;
+  let scrollVelY = 0;
+  let lastScrollTime = 0;
+  let momentumRafId = null;
+
+  function stopScrollMomentum() {
+    if (momentumRafId !== null) {
+      cancelAnimationFrame(momentumRafId);
+      momentumRafId = null;
+    }
+    scrollVelX = 0;
+    scrollVelY = 0;
+  }
+
+  function startScrollMomentum() {
+    if (momentumRafId !== null) {
+      cancelAnimationFrame(momentumRafId);
+      momentumRafId = null;
+    }
+    function step() {
+      momentumRafId = null;
+      scrollVelX *= 0.9;
+      scrollVelY *= 0.9;
+      if (Math.hypot(scrollVelX, scrollVelY) < 1.5) {
+        stopScrollMomentum();
+        return;
+      }
+      queueScroll(scrollVelX, scrollVelY);
+      momentumRafId = requestAnimationFrame(step);
+    }
+    momentumRafId = requestAnimationFrame(step);
+  }
 
   // 3-finger swipe state
   let threeFingerDx = 0;
@@ -977,23 +1050,29 @@
     prevTouches.clear();
     for (let i = 0; i < touches.length; i++) {
       const t = touches[i];
-      prevTouches.set(t.identifier, { x: t.clientX, y: t.clientY });
+      prevTouches.set(t.identifier, getPadCoords(t));
     }
   }
 
   function distance(a, b) {
-    return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+    const pa = getPadCoords(a);
+    const pb = getPadCoords(b);
+    return Math.hypot(pa.x - pb.x, pa.y - pb.y);
   }
 
   pad.addEventListener("touchstart", (e) => {
     e.preventDefault();
+    stopScrollMomentum();
     const padTouches = e.targetTouches;
     const count = padTouches.length;
 
     if (count === 1 && prevTouches.size === 0) {
-      gestureStartTime = performance.now();
+      const now = performance.now();
+      gestureStartTime = now;
+      lastMoveTime = now;
       maxFingers = 1;
       totalMove = 0;
+      cursorMoved = false;
       twoFingerMode = null;
       twoScrollAxis = null;
       threeFingerDx = 0;
@@ -1001,14 +1080,17 @@
       threeFingerFired = false;
 
       const rect = pad.getBoundingClientRect();
-      isEdgeScroll = padTouches[0].clientX >= rect.right - 16;
+      isEdgeScroll = isManualLandscapeActive()
+        ? padTouches[0].clientY >= rect.bottom - 16
+        : padTouches[0].clientX >= rect.right - 16;
 
       if (cancelDragReleaseTimer()) {
         // Resumed dragging within 320ms after lifting finger at edge of pad
         isDoubleTapDrag = true;
         pendingDoubleTap = false;
         isEdgeScroll = false;
-      } else if (!isEdgeScroll && performance.now() - lastTapTime < 380 && !dragLocked) {
+        cursorMoved = true;
+      } else if (!isEdgeScroll && now - lastTapTime < 380 && !dragLocked) {
         // Wait for movement (>6px) before holding left button, so fast double-tap stays a clean double-click
         pendingDoubleTap = true;
       } else {
@@ -1028,9 +1110,11 @@
         twoFingerMode = null;
         twoScrollAxis = null;
         pinchStepAccum = 0;
-        twoStartCx = (padTouches[0].clientX + padTouches[1].clientX) / 2;
-        twoStartCy = (padTouches[0].clientY + padTouches[1].clientY) / 2;
-        twoStartDist = distance(padTouches[0], padTouches[1]);
+        const c0 = getPadCoords(padTouches[0]);
+        const c1 = getPadCoords(padTouches[1]);
+        twoStartCx = (c0.x + c1.x) / 2;
+        twoStartCy = (c0.y + c1.y) / 2;
+        twoStartDist = Math.hypot(c0.x - c1.x, c0.y - c1.y);
       } else if (count === 3) {
         threeFingerDx = 0;
         threeFingerDy = 0;
@@ -1050,14 +1134,20 @@
       const t = padTouches[0];
       const prev = prevTouches.get(t.identifier);
       if (prev) {
-        const rawDx = t.clientX - prev.x;
-        const rawDy = t.clientY - prev.y;
+        const cur = getPadCoords(t);
+        const rawDx = cur.x - prev.x;
+        const rawDy = cur.y - prev.y;
         const dist = Math.hypot(rawDx, rawDy);
         totalMove += dist;
+
+        const now = performance.now();
+        const dt = Math.min(40, Math.max(4, now - (lastMoveTime || now)));
+        lastMoveTime = now;
 
         if (pendingDoubleTap && totalMove > 6) {
           pendingDoubleTap = false;
           isDoubleTapDrag = true;
+          cursorMoved = true;
           send({ t: "md", b: "left" });
           showBadge("Перетаскивание");
         }
@@ -1068,10 +1158,16 @@
           if (Math.abs(sdy) > 0.2) {
             queueScroll(0, sdy);
           }
-        } else {
-          const gain = settings.accel
-            ? 1 + Math.min(dist * 0.045, 2.2)
-            : 1;
+        } else if (cursorMoved || isDoubleTapDrag || totalMove >= 3.5) {
+          cursorMoved = true;
+          const velocity = dist / dt;
+          let gain = 1;
+          if (settings.accel) {
+            gain =
+              velocity < 0.25
+                ? 0.72 + (velocity / 0.25) * 0.28
+                : 1 + Math.min(Math.pow(velocity - 0.25, 1.15) * 0.95, 2.2);
+          }
           const dx = rawDx * settings.sensitivity * gain;
           const dy = rawDy * settings.sensitivity * gain;
 
@@ -1088,8 +1184,10 @@
       const p1 = prevTouches.get(t1.identifier);
 
       if (p0 && p1) {
-        const curCx = (t0.clientX + t1.clientX) / 2;
-        const curCy = (t0.clientY + t1.clientY) / 2;
+        const c0 = getPadCoords(t0);
+        const c1 = getPadCoords(t1);
+        const curCx = (c0.x + c1.x) / 2;
+        const curCy = (c0.y + c1.y) / 2;
         const prevCx = (p0.x + p1.x) / 2;
         const prevCy = (p0.y + p1.y) / 2;
 
@@ -1098,7 +1196,7 @@
         totalMove += Math.hypot(dcx, dcy);
 
         const prevDist = Math.hypot(p0.x - p1.x, p0.y - p1.y);
-        const curDist = distance(t0, t1);
+        const curDist = Math.hypot(c0.x - c1.x, c0.y - c1.y);
         const ddist = curDist - prevDist;
 
         if (twoFingerMode === null) {
@@ -1141,6 +1239,9 @@
           const sdy = scrollDy * factor;
           if (Math.abs(sdx) > 0.2 || Math.abs(sdy) > 0.2) {
             queueScroll(sdx, sdy);
+            scrollVelX = scrollVelX * 0.6 + sdx * 0.4;
+            scrollVelY = scrollVelY * 0.6 + sdy * 0.4;
+            lastScrollTime = performance.now();
           }
         }
       }
@@ -1152,8 +1253,9 @@
         const t = padTouches[i];
         const p = prevTouches.get(t.identifier);
         if (p) {
-          sumDx += t.clientX - p.x;
-          sumDy += t.clientY - p.y;
+          const c = getPadCoords(t);
+          sumDx += c.x - p.x;
+          sumDy += c.y - p.y;
           matched++;
         }
       }
@@ -1195,7 +1297,8 @@
     const remaining = padTouches.length;
 
     if (remaining === 0) {
-      const duration = performance.now() - gestureStartTime;
+      const now = performance.now();
+      const duration = now - gestureStartTime;
 
       if (isDoubleTapDrag) {
         // Keep left button held for 320ms so user can reposition finger and continue dragging
@@ -1213,7 +1316,7 @@
         if (maxFingers === 1) {
           if (!dragLocked) {
             send({ t: "c", b: "left", d: false });
-            lastTapTime = pendingDoubleTap ? 0 : performance.now();
+            lastTapTime = pendingDoubleTap ? 0 : now;
             haptic(10);
           }
         } else if (maxFingers === 2) {
@@ -1225,6 +1328,12 @@
           haptic(16);
           showBadge("СКМ");
         }
+      } else if (
+        twoFingerMode === "scroll" &&
+        now - lastScrollTime < 80 &&
+        Math.hypot(scrollVelX, scrollVelY) > 6
+      ) {
+        startScrollMomentum();
       }
       isEdgeScroll = false;
     }
@@ -1234,6 +1343,7 @@
 
   pad.addEventListener("touchcancel", (e) => {
     e.preventDefault();
+    stopScrollMomentum();
     if (cancelDragReleaseTimer() || isDoubleTapDrag) {
       isDoubleTapDrag = false;
       send({ t: "mu", b: "left" });
@@ -1251,10 +1361,18 @@
   }
 
   function resetTouchState() {
+    stopScrollMomentum();
+    cancelDragReleaseTimer();
     if (isDoubleTapDrag) {
       isDoubleTapDrag = false;
       send({ t: "mu", b: "left" });
     }
+    pendingDoubleTap = false;
+    cursorMoved = false;
+    twoFingerMode = null;
+    twoScrollAxis = null;
+    threeFingerFired = false;
+    maxFingers = 0;
     isEdgeScroll = false;
     prevTouches.clear();
     pendingMoveDx = 0;

@@ -134,19 +134,34 @@ class INPUT(ctypes.Structure):
     ]
 
 
+_INPUT_SIZE = ctypes.sizeof(INPUT)
+if sys.platform == "win32":
+    _USER32 = ctypes.windll.user32
+    _SEND_INPUT = _USER32.SendInput
+    _SEND_INPUT.argtypes = (wintypes.UINT, ctypes.POINTER(INPUT), ctypes.c_int)
+    _SEND_INPUT.restype = wintypes.UINT
+    _SET_CURSOR_POS = _USER32.SetCursorPos
+    _SET_CURSOR_POS.argtypes = (ctypes.c_int, ctypes.c_int)
+    _SET_CURSOR_POS.restype = wintypes.BOOL
+else:
+    _USER32 = None
+    _SEND_INPUT = None
+    _SET_CURSOR_POS = None
+
+
 def _default_send_input(inputs: list[INPUT]) -> int:
     """Dispatch INPUT structures to Windows user32.SendInput."""
-    if sys.platform != "win32":
+    if _SEND_INPUT is None:
         return len(inputs)
     arr = (INPUT * len(inputs))(*inputs)
-    return ctypes.windll.user32.SendInput(len(inputs), arr, ctypes.sizeof(INPUT))
+    return _SEND_INPUT(len(inputs), arr, _INPUT_SIZE)
 
 
 def _default_set_cursor_position(x: int, y: int) -> bool:
     """Move the cursor to absolute desktop coordinates."""
-    if sys.platform != "win32":
+    if _SET_CURSOR_POS is None:
         return True
-    return bool(ctypes.windll.user32.SetCursorPos(x, y))
+    return bool(_SET_CURSOR_POS(x, y))
 
 
 def _mouse_input(
