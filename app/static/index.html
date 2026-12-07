@@ -10,7 +10,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
   <link rel="apple-touch-icon" href="./icon-192.png">
-  <link rel="stylesheet" href="./style.css?v=36">
+  <link rel="stylesheet" href="./style.css?v=37">
 </head>
 <body>
   <div class="app">
@@ -107,11 +107,20 @@
           <input type="checkbox" id="vibrateToggle" checked>
         </label>
 
+        <label class="setting-item">
+          <span>Свайп 3 пальцами (← / →)</span>
+          <select id="threeFingerSelect" class="setting-select">
+            <option value="windows">Окна (Alt+Tab)</option>
+            <option value="desktops">Рабочие столы (Win+Ctrl+←/→)</option>
+            <option value="browser">Назад / Вперёд (Alt+←/→)</option>
+          </select>
+        </label>
+
         <button class="reconnect-btn" id="reconnectBtn" type="button">Переподключить WebSocket</button>
       </div>
     </div>
   </div>
 
-  <script src="./app.js?v=36"></script>
+  <script src="./app.js?v=37"></script>
 </body>
 </html>

@@ -30,6 +30,7 @@
   const accelToggle = document.getElementById("accelToggle");
   const naturalScrollToggle = document.getElementById("naturalScrollToggle");
   const vibrateToggle = document.getElementById("vibrateToggle");
+  const threeFingerSelect = document.getElementById("threeFingerSelect");
 
   const STORAGE_KEY = "phone_touchpad_settings_v1";
   const settings = {
@@ -38,6 +39,7 @@
     accel: true,
     naturalScroll: true,
     vibrate: true,
+    threeFingerAction: "windows",
   };
 
   function loadSettings() {
@@ -52,6 +54,9 @@
     accelToggle.checked = Boolean(settings.accel);
     naturalScrollToggle.checked = Boolean(settings.naturalScroll);
     vibrateToggle.checked = Boolean(settings.vibrate);
+    if (threeFingerSelect) {
+      threeFingerSelect.value = settings.threeFingerAction || "windows";
+    }
   }
 
   function saveSettings() {
@@ -88,6 +93,13 @@
     settings.vibrate = vibrateToggle.checked;
     saveSettings();
   });
+
+  if (threeFingerSelect) {
+    threeFingerSelect.addEventListener("change", () => {
+      settings.threeFingerAction = threeFingerSelect.value;
+      saveSettings();
+    });
+  }
 
   function haptic(ms = 12) {
     if (settings.vibrate && navigator.vibrate) {
@@ -621,6 +633,7 @@
   let previousButtonsHidden = false;
   let previousPreviewHidden = true;
   let screenFrameTimer = null;
+  let screenFetchController = null;
   let screenFrameUrl = null;
   let screenBounds = null;
   const screenPointers = new Map();
@@ -635,8 +648,9 @@
     clearTimeout(screenTouchInitTimer);
     screenTouchInitTimer = setTimeout(() => {
       if (screenViewOpen && !nativeTouchReady) {
-        screenHint.textContent = "Перезапусти сервер — он ещё не поддерживает нативные касания.";
-        screenHint.classList.add("error");
+        screenMouseFallback = true;
+        screenHint.textContent = "Режим курсора экрана (касания и перетаскивание)";
+        screenHint.classList.remove("error");
       }
     }, 2500);
   }
@@ -650,8 +664,17 @@
   async function loadScreenFrame() {
     if (!screenViewOpen) return;
 
+    if (screenFetchController) {
+      screenFetchController.abort();
+    }
+    const controller = new AbortController();
+    screenFetchController = controller;
+
     try {
-      const response = await fetch(`./screen.jpg?ts=${Date.now()}`, { cache: "no-store" });
+      const response = await fetch(`./screen.jpg?ts=${Date.now()}`, {
+        cache: "no-store",
+        signal: controller.signal,
+      });
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}`);
       }
@@ -681,7 +704,7 @@
         screenMessage.classList.add("hidden");
         screenImage.classList.remove("hidden");
         if (screenViewOpen) {
-          screenFrameTimer = setTimeout(loadScreenFrame, 120);
+          screenFrameTimer = setTimeout(loadScreenFrame, 40);
         }
       };
       screenImage.onerror = () => {
@@ -690,6 +713,9 @@
       };
       screenImage.src = frameUrl;
     } catch (error) {
+      if ((error && error.name === "AbortError") || !screenViewOpen) {
+        return;
+      }
       showScreenError("Не удалось получить экран. Проверь сервер, зависимости и основной дисплей.");
       console.error("Screen capture failed:", error);
       if (screenViewOpen) {
@@ -741,8 +767,25 @@
     };
   }
 
+  let screenPointerId = null;
+  let screenPointerHeld = false;
+  let pendingScreenMove = null;
+  let screenMoveRafId = null;
+
+  function flushScreenMove() {
+    screenMoveRafId = null;
+    if (pendingScreenMove) {
+      send({ t: "ma", x: pendingScreenMove.x, y: pendingScreenMove.y });
+      pendingScreenMove = null;
+    }
+  }
+
   function releaseScreenPointer(pointerId) {
     if (pointerId !== screenPointerId) return;
+    if (screenMoveRafId !== null) {
+      cancelAnimationFrame(screenMoveRafId);
+      flushScreenMove();
+    }
     screenPointerId = null;
     if (screenPointerHeld) {
       screenPointerHeld = false;
@@ -787,7 +830,10 @@
       event.preventDefault();
       const point = getScreenPoint(event);
       if (point) {
-        send({ t: "ma", x: point.x, y: point.y });
+        pendingScreenMove = point;
+        if (screenMoveRafId === null) {
+          screenMoveRafId = requestAnimationFrame(flushScreenMove);
+        }
       }
       return;
     }
@@ -837,6 +883,18 @@
     nativeTouchReady = false;
     screenViewOpen = false;
     clearTimeout(screenFrameTimer);
+    if (screenFetchController) {
+      screenFetchController.abort();
+      screenFetchController = null;
+    }
+    if (screenMoveRafId !== null) {
+      cancelAnimationFrame(screenMoveRafId);
+      screenMoveRafId = null;
+    }
+    pendingScreenMove = null;
+    if (screenPointerId !== null) {
+      releaseScreenPointer(screenPointerId);
+    }
     screenImage.onload = null;
     screenImage.onerror = null;
     screenImage.removeAttribute("src");
@@ -1046,6 +1104,36 @@
   let threeFingerDy = 0;
   let threeFingerFired = false;
 
+  // Long-press right click & tap ripple state
+  let longPressTimer = null;
+  let longPressFired = false;
+  let lastTapClientX = 0;
+  let lastTapClientY = 0;
+
+  function cancelLongPress() {
+    if (longPressTimer !== null) {
+      clearTimeout(longPressTimer);
+      longPressTimer = null;
+    }
+  }
+
+  function spawnPadRipple(clientX, clientY) {
+    const rect = pad.getBoundingClientRect();
+    let x = clientX - rect.left;
+    let y = clientY - rect.top;
+    if (isManualLandscapeActive()) {
+      x = clientY - rect.top;
+      y = rect.right - clientX;
+    }
+    const ripple = document.createElement("span");
+    ripple.className = "pad-ripple";
+    ripple.style.left = `${x}px`;
+    ripple.style.top = `${y}px`;
+    pad.appendChild(ripple);
+    ripple.addEventListener("animationend", () => ripple.remove(), { once: true });
+    setTimeout(() => ripple.remove(), 400);
+  }
+
   function syncPrevTouches(touches) {
     prevTouches.clear();
     for (let i = 0; i < touches.length; i++) {
@@ -1068,6 +1156,8 @@
 
     if (count === 1 && prevTouches.size === 0) {
       const now = performance.now();
+      cancelLongPress();
+      longPressFired = false;
       gestureStartTime = now;
       lastMoveTime = now;
       maxFingers = 1;
@@ -1078,6 +1168,8 @@
       threeFingerDx = 0;
       threeFingerDy = 0;
       threeFingerFired = false;
+      lastTapClientX = padTouches[0].clientX;
+      lastTapClientY = padTouches[0].clientY;
 
       const rect = pad.getBoundingClientRect();
       isEdgeScroll = isManualLandscapeActive()
@@ -1096,7 +1188,21 @@
       } else {
         pendingDoubleTap = false;
       }
+
+      if (!isEdgeScroll && !isDoubleTapDrag && !pendingDoubleTap && !dragLocked) {
+        longPressTimer = setTimeout(() => {
+          longPressTimer = null;
+          if (!cursorMoved && totalMove < 4 && maxFingers === 1 && prevTouches.size === 1) {
+            longPressFired = true;
+            send({ t: "c", b: "right", d: false });
+            haptic(18);
+            showBadge("ПКМ");
+            spawnPadRipple(lastTapClientX, lastTapClientY);
+          }
+        }, 550);
+      }
     } else {
+      cancelLongPress();
       pendingDoubleTap = false;
       isEdgeScroll = false;
       if (count > maxFingers) {
@@ -1139,6 +1245,9 @@
         const rawDy = cur.y - prev.y;
         const dist = Math.hypot(rawDx, rawDy);
         totalMove += dist;
+        if (totalMove >= 4 || cursorMoved) {
+          cancelLongPress();
+        }
 
         const now = performance.now();
         const dt = Math.min(40, Math.max(4, now - (lastMoveTime || now)));
@@ -1270,7 +1379,24 @@
           threeFingerFired = true;
           haptic(18);
           if (Math.abs(threeFingerDx) > Math.abs(threeFingerDy)) {
-            if (threeFingerDx > 0) {
+            const action = settings.threeFingerAction || "windows";
+            if (action === "windows") {
+              if (threeFingerDx > 0) {
+                send({ t: "g", n: "alt_tab" });
+                showBadge("Окно →");
+              } else {
+                send({ t: "g", n: "alt_shift_tab" });
+                showBadge("← Окно");
+              }
+            } else if (action === "browser") {
+              if (threeFingerDx > 0) {
+                send({ t: "g", n: "forward" });
+                showBadge("Вперёд →");
+              } else {
+                send({ t: "g", n: "back" });
+                showBadge("← Назад");
+              }
+            } else if (threeFingerDx > 0) {
               send({ t: "g", n: "desktop_next" });
               showBadge("Рабочий стол →");
             } else {
@@ -1299,6 +1425,7 @@
     if (remaining === 0) {
       const now = performance.now();
       const duration = now - gestureStartTime;
+      cancelLongPress();
 
       if (isDoubleTapDrag) {
         // Keep left button held for 320ms so user can reposition finger and continue dragging
@@ -1309,6 +1436,7 @@
           send({ t: "mu", b: "left" });
         }, 320);
       } else if (
+        !longPressFired &&
         !threeFingerFired &&
         duration < 300 &&
         totalMove < (maxFingers === 2 ? 28 : 20)
@@ -1318,15 +1446,18 @@
             send({ t: "c", b: "left", d: false });
             lastTapTime = pendingDoubleTap ? 0 : now;
             haptic(10);
+            spawnPadRipple(lastTapClientX, lastTapClientY);
           }
         } else if (maxFingers === 2) {
           send({ t: "c", b: "right", d: false });
           haptic(14);
           showBadge("ПКМ");
+          spawnPadRipple(lastTapClientX, lastTapClientY);
         } else if (maxFingers === 3) {
           send({ t: "c", b: "middle", d: false });
           haptic(16);
           showBadge("СКМ");
+          spawnPadRipple(lastTapClientX, lastTapClientY);
         }
       } else if (
         twoFingerMode === "scroll" &&
@@ -1336,6 +1467,7 @@
         startScrollMomentum();
       }
       isEdgeScroll = false;
+      longPressFired = false;
     }
 
     syncPrevTouches(padTouches);
@@ -1343,6 +1475,8 @@
 
   pad.addEventListener("touchcancel", (e) => {
     e.preventDefault();
+    cancelLongPress();
+    longPressFired = false;
     stopScrollMomentum();
     if (cancelDragReleaseTimer() || isDoubleTapDrag) {
       isDoubleTapDrag = false;
@@ -1361,6 +1495,8 @@
   }
 
   function resetTouchState() {
+    cancelLongPress();
+    longPressFired = false;
     stopScrollMomentum();
     cancelDragReleaseTimer();
     if (isDoubleTapDrag) {
