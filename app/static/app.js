@@ -8,7 +8,15 @@
   const dragLockBtn = document.getElementById("dragLockBtn");
   const keyboardBtn = document.getElementById("keyboardBtn");
   const keyboardBar = document.getElementById("keyboardBar");
+  const textBar = document.getElementById("textBar");
   const typedPreview = document.getElementById("typedPreview");
+  const switchKbdModeBtn = document.getElementById("switchKbdModeBtn");
+  const textSendEnterBtn = document.getElementById("textSendEnterBtn");
+  const textBarCloseBtn = document.getElementById("textBarCloseBtn");
+  const kbdChoiceModal = document.getElementById("kbdChoiceModal");
+  const closeKbdChoiceBtn = document.getElementById("closeKbdChoiceBtn");
+  const chooseSiteKbdBtn = document.getElementById("chooseSiteKbdBtn");
+  const choosePhoneKbdBtn = document.getElementById("choosePhoneKbdBtn");
   const buttonsRow = document.querySelector(".buttons-row");
   const screenBtn = document.getElementById("screenBtn");
   const screenView = document.getElementById("screenView");
@@ -49,9 +57,11 @@
   const bottomZoneItem = document.getElementById("bottomZoneItem");
   const bottomZoneRange = document.getElementById("bottomZoneRange");
   const bottomZoneVal = document.getElementById("bottomZoneVal");
+  const splitOverlayToggleRow = document.getElementById("splitOverlayToggleRow");
+  const showSplitOverlayToggle = document.getElementById("showSplitOverlayToggle");
 
   const STORAGE_KEY = "phone_touchpad_settings_v1";
-  const VALID_LAYOUTS = new Set(["classic", "clean", "zen", "split", "pro", "top-buttons"]);
+  const VALID_LAYOUTS = new Set(["zen", "classic", "pro", "top-buttons"]);
   const VALID_CLICK_ZONES = new Set(["bottom", "full", "off"]);
   const THEME_COLORS = {
     dark: "#0d1117",
@@ -70,6 +80,7 @@
     theme: "dark",
     clickZoneMode: "bottom",
     bottomZoneHeight: 28,
+    showSplitOverlay: false,
   };
 
   function applyAppearance() {
@@ -84,13 +95,16 @@
     const bottomZoneHeight = Number.isFinite(rawZoneHeight)
       ? Math.min(50, Math.max(15, Math.round(rawZoneHeight)))
       : 28;
+    const showSplitOverlay = Boolean(settings.showSplitOverlay);
     settings.layout = layout;
     settings.theme = theme;
     settings.clickZoneMode = clickZoneMode;
     settings.bottomZoneHeight = bottomZoneHeight;
+    settings.showSplitOverlay = showSplitOverlay;
     document.body.dataset.layout = layout;
     document.body.dataset.theme = theme;
     document.body.dataset.clickZone = clickZoneMode;
+    document.body.dataset.showSplit = showSplitOverlay ? "true" : "false";
     document.body.style.setProperty("--click-zone-height", `${bottomZoneHeight}%`);
     if (themeColorMeta) {
       themeColorMeta.setAttribute("content", THEME_COLORS[theme]);
@@ -106,6 +120,12 @@
     }
     if (bottomZoneItem) {
       bottomZoneItem.classList.toggle("hidden", clickZoneMode !== "bottom");
+    }
+    if (showSplitOverlayToggle) {
+      showSplitOverlayToggle.checked = showSplitOverlay;
+    }
+    if (splitOverlayToggleRow) {
+      splitOverlayToggleRow.classList.toggle("hidden", clickZoneMode === "off");
     }
     if (layoutGrid) {
       layoutGrid.querySelectorAll("[data-layout]").forEach((btn) => {
@@ -125,6 +145,12 @@
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
       Object.assign(settings, saved);
     } catch (_) {}
+    if (settings.layout === "clean") {
+      settings.layout = "zen";
+    } else if (settings.layout === "split") {
+      settings.layout = "zen";
+      settings.showSplitOverlay = true;
+    }
     sensRange.value = String(settings.sensitivity);
     sensVal.textContent = Number(settings.sensitivity).toFixed(1);
     scrollRange.value = String(settings.scrollSpeed);
@@ -196,6 +222,14 @@
     });
   }
 
+  if (showSplitOverlayToggle) {
+    showSplitOverlayToggle.addEventListener("change", () => {
+      settings.showSplitOverlay = showSplitOverlayToggle.checked;
+      applyAppearance();
+      saveSettings();
+    });
+  }
+
   if (layoutGrid) {
     layoutGrid.addEventListener("click", (e) => {
       const btn = e.target.closest("[data-layout]");
@@ -204,13 +238,7 @@
       applyAppearance();
       saveSettings();
       haptic(10);
-      if (settings.layout === "split") {
-        showBadge(
-          settings.clickZoneMode === "bottom"
-            ? "Снизу: ЛКМ | ПКМ • сверху обычный тачпад"
-            : "Тап слева: ЛКМ • справа: ПКМ"
-        );
-      } else if (settings.layout === "zen") {
+      if (settings.layout === "zen") {
         showBadge("Весь экран: меню ⚙ в углу");
       }
     });
@@ -249,6 +277,12 @@
   let pingInterval = null;
   let healthCheckTimer = null;
   let stopActiveKeyRepeat = null;
+  let activeKbdMode = null; // null | "site" | "phone"
+  let openSiteKeyboard = null;
+  let openPhoneKeyboard = null;
+  let closeKeyboardMode = null;
+  let openKbdChooser = null;
+  let closeKbdChooser = null;
 
   function setStatus(state, text) {
     statusDot.className = "status-dot " + state;
@@ -503,9 +537,9 @@
 
     function updateTypedPreview(action, value = "") {
       if (action === "text") {
-        typedText = (typedText + value).slice(-60);
+        typedText = typedText + value;
       } else if (action === "space") {
-        typedText = (typedText + " ").slice(-60);
+        typedText = typedText + " ";
       } else if (action === "backspace") {
         typedText = typedText.slice(0, -1);
       } else if (action === "clear" || action === "enter" || action === "escape") {
@@ -514,6 +548,7 @@
       prevNativeValue = typedText;
       if (typedPreview) {
         typedPreview.value = typedText;
+        typedPreview.scrollLeft = typedPreview.scrollWidth;
       }
     }
 
@@ -533,7 +568,7 @@
           send({ t: "text", v: added });
         }
         prevNativeValue = nextValue;
-        typedText = nextValue.slice(-60);
+        typedText = nextValue;
       };
 
       typedPreview.addEventListener("input", (e) => {
@@ -745,13 +780,7 @@
               return;
             }
             if (def.action === "native") {
-              if (typedPreview) {
-                if (document.activeElement === typedPreview) {
-                  typedPreview.blur();
-                } else {
-                  typedPreview.focus();
-                }
-              }
+              if (openPhoneKeyboard) openPhoneKeyboard();
               return;
             }
             if (def.mod) {
@@ -808,31 +837,132 @@
 
     renderKeyboard();
 
-    keyboardBtn.addEventListener("click", () => {
-      const kbdOpen = !keyboardBar.classList.toggle("hidden");
-      keyboardBtn.classList.toggle("active", kbdOpen);
-      document.body.classList.toggle("mode-keyboard", kbdOpen);
-      if (!kbdOpen) {
-        stopKeyRepeat();
+    closeKbdChooser = () => {
+      if (kbdChoiceModal) kbdChoiceModal.classList.add("hidden");
+    };
+
+    openKbdChooser = () => {
+      if (kbdChoiceModal) kbdChoiceModal.classList.remove("hidden");
+    };
+
+    openSiteKeyboard = () => {
+      activeKbdMode = "site";
+      closeKbdChooser();
+      keyboardBtn.classList.add("active");
+      document.body.classList.add("mode-keyboard");
+      document.body.classList.remove("mode-phone-kbd");
+      if (textBar) textBar.classList.remove("hidden");
+      keyboardBar.classList.remove("hidden");
+      pad.classList.add("hidden");
+      if (buttonsRow) buttonsRow.classList.add("hidden");
+      if (switchKbdModeBtn) {
+        switchKbdModeBtn.textContent = "📱";
+        switchKbdModeBtn.title = "Переключить на клавиатуру телефона";
       }
+      if (typedPreview) typedPreview.blur();
+    };
+
+    openPhoneKeyboard = () => {
+      activeKbdMode = "phone";
+      closeKbdChooser();
+      stopKeyRepeat();
+      keyboardBtn.classList.add("active");
+      document.body.classList.remove("mode-keyboard");
+      document.body.classList.add("mode-phone-kbd");
+      if (textBar) textBar.classList.remove("hidden");
+      keyboardBar.classList.add("hidden");
+      pad.classList.toggle("hidden", screenViewOpen);
+      if (buttonsRow) buttonsRow.classList.add("hidden");
+      if (switchKbdModeBtn) {
+        switchKbdModeBtn.textContent = "⌨";
+        switchKbdModeBtn.title = "Переключить на клавиатуру сайта";
+      }
+      if (typedPreview) typedPreview.focus();
+    };
+
+    closeKeyboardMode = () => {
+      activeKbdMode = null;
+      closeKbdChooser();
+      stopKeyRepeat();
+      keyboardBtn.classList.remove("active");
+      document.body.classList.remove("mode-keyboard");
+      document.body.classList.remove("mode-phone-kbd");
+      if (textBar) textBar.classList.add("hidden");
+      keyboardBar.classList.add("hidden");
       if (typedPreview) {
-        typedPreview.classList.toggle("hidden", !kbdOpen);
-        if (!kbdOpen) {
-          typedPreview.blur();
-          updateTypedPreview("clear");
-        }
+        typedPreview.blur();
+        updateTypedPreview("clear");
       }
-      pad.classList.toggle("hidden", kbdOpen);
-      if (buttonsRow) {
-        buttonsRow.classList.toggle("hidden", kbdOpen);
+      if (!screenViewOpen) {
+        pad.classList.remove("hidden");
+        if (buttonsRow) buttonsRow.classList.remove("hidden");
+      }
+    };
+
+    keyboardBtn.addEventListener("click", () => {
+      if (activeKbdMode !== null) {
+        closeKeyboardMode();
+      } else {
+        openKbdChooser();
       }
     });
+
+    if (chooseSiteKbdBtn) {
+      chooseSiteKbdBtn.addEventListener("click", () => {
+        openSiteKeyboard();
+        haptic(10);
+      });
+    }
+
+    if (choosePhoneKbdBtn) {
+      choosePhoneKbdBtn.addEventListener("click", () => {
+        openPhoneKeyboard();
+        haptic(10);
+      });
+    }
+
+    if (closeKbdChoiceBtn) {
+      closeKbdChoiceBtn.addEventListener("click", closeKbdChooser);
+    }
+
+    if (kbdChoiceModal) {
+      kbdChoiceModal.addEventListener("click", (e) => {
+        if (e.target === kbdChoiceModal) {
+          closeKbdChooser();
+        }
+      });
+    }
+
+    if (switchKbdModeBtn) {
+      switchKbdModeBtn.addEventListener("click", () => {
+        if (activeKbdMode === "site") {
+          openPhoneKeyboard();
+        } else {
+          openSiteKeyboard();
+        }
+        haptic(10);
+      });
+    }
+
+    if (textSendEnterBtn) {
+      textSendEnterBtn.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        send({ t: "key", k: "enter" });
+        updateTypedPreview("clear");
+        haptic(8);
+      });
+    }
+
+    if (textBarCloseBtn) {
+      textBarCloseBtn.addEventListener("click", () => {
+        closeKeyboardMode();
+        haptic(8);
+      });
+    }
   }
 
   let screenViewOpen = false;
-  let previousKeyboardOpen = false;
-  let previousButtonsHidden = false;
-  let previousPreviewHidden = true;
+  let previousKeyboardMode = null;
   let screenFrameTimer = null;
   let screenFetchController = null;
   let screenFrameUrl = null;
@@ -1203,28 +1333,29 @@
       screenBtn.classList.remove("active");
       if (zenScreenItem) zenScreenItem.classList.remove("active");
       document.body.classList.remove("mode-screen");
-      document.body.classList.toggle("mode-keyboard", previousKeyboardOpen);
       keyboardBtn.classList.remove("hidden");
-      keyboardBtn.classList.toggle("active", previousKeyboardOpen);
-      keyboardBar.classList.toggle("hidden", !previousKeyboardOpen);
-      pad.classList.toggle("hidden", previousKeyboardOpen);
-      if (buttonsRow) buttonsRow.classList.toggle("hidden", previousButtonsHidden);
-      typedPreview.classList.toggle("hidden", previousPreviewHidden);
+      pad.classList.remove("hidden");
+      if (buttonsRow) buttonsRow.classList.remove("hidden");
+      if (previousKeyboardMode === "site" && openSiteKeyboard) {
+        openSiteKeyboard();
+      } else if (previousKeyboardMode === "phone" && openPhoneKeyboard) {
+        openPhoneKeyboard();
+      }
+      previousKeyboardMode = null;
       return;
     }
 
-    previousKeyboardOpen = !keyboardBar.classList.contains("hidden");
-    previousButtonsHidden = buttonsRow ? buttonsRow.classList.contains("hidden") : false;
-    previousPreviewHidden = typedPreview.classList.contains("hidden");
+    previousKeyboardMode = activeKbdMode;
+    if (activeKbdMode !== null && closeKeyboardMode) {
+      closeKeyboardMode();
+    }
+    if (closeKbdChooser) closeKbdChooser();
     screenViewOpen = true;
     document.body.classList.add("mode-screen");
-    document.body.classList.remove("mode-keyboard");
     screenBtn.classList.add("active");
     if (zenScreenItem) zenScreenItem.classList.add("active");
     keyboardBtn.classList.remove("active");
     keyboardBtn.classList.add("hidden");
-    keyboardBar.classList.add("hidden");
-    typedPreview.classList.add("hidden");
     pad.classList.add("hidden");
     if (buttonsRow) buttonsRow.classList.remove("hidden");
     screenView.classList.remove("hidden");
@@ -1338,8 +1469,10 @@
         if (screenViewOpen) {
           screenBtn.click();
         }
-        if (keyboardBar && keyboardBar.classList.contains("hidden")) {
-          keyboardBtn.click();
+        if (activeKbdMode !== null && closeKeyboardMode) {
+          closeKeyboardMode();
+        } else if (openKbdChooser) {
+          openKbdChooser();
         }
       } else if (action === "drag") {
         setDragLock(!dragLocked);
@@ -1487,7 +1620,7 @@
   }
 
   function isButtonlessLayout() {
-    return settings.layout === "clean" || settings.layout === "split" || settings.layout === "zen";
+    return settings.layout === "zen";
   }
 
   function getPadRelativePoint(clientX, clientY) {
@@ -1935,7 +2068,7 @@
               lastTapTime = 0;
               haptic(14);
               showBadge("ПКМ");
-              if (settings.layout === "split") {
+              if (settings.layout === "zen" && settings.showSplitOverlay) {
                 flashSplitHalf("right");
               }
               spawnPadRipple(lastTapClientX, lastTapClientY);
@@ -1943,7 +2076,7 @@
               send({ t: "c", b: "left", d: false });
               lastTapTime = pendingDoubleTap ? 0 : now;
               haptic(10);
-              if (settings.layout === "split" && isTapInLeftClickZone(lastTapClientX, lastTapClientY)) {
+              if (settings.layout === "zen" && settings.showSplitOverlay && isTapInLeftClickZone(lastTapClientX, lastTapClientY)) {
                 flashSplitHalf("left");
               }
               spawnPadRipple(lastTapClientX, lastTapClientY);

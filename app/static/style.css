@@ -52,25 +52,31 @@ html, body {
   flex-shrink: 0;
 }
 
+.text-bar {
+  order: 2;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
 .typed-preview {
   flex: 1;
   min-width: 0;
-  height: 34px;
-  padding: 0 10px;
+  height: 38px;
+  padding: 0 12px;
   border-radius: 10px;
   background: var(--surface);
   border: 1px solid var(--border);
   color: var(--text);
-  font-size: 13px;
-  line-height: 32px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-size: 14px;
+  line-height: 36px;
   direction: ltr;
   text-align: left;
   outline: none;
   user-select: text;
   -webkit-user-select: text;
+  touch-action: manipulation;
 }
 
 .typed-preview:focus {
@@ -79,7 +85,34 @@ html, body {
 
 .typed-preview::placeholder {
   color: var(--muted);
-  opacity: 0.65;
+  opacity: 0.7;
+}
+
+.text-bar-btn {
+  height: 38px;
+  min-width: 38px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  flex-shrink: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.text-bar-btn.enter-btn {
+  background: rgba(59, 130, 246, 0.16);
+  border-color: rgba(59, 130, 246, 0.5);
+  color: var(--accent);
+}
+
+.text-bar-btn:active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
 }
 
 .status-pill {
@@ -158,7 +191,7 @@ html, body {
 }
 
 .pad {
-  order: 2;
+  order: 3;
   position: relative;
   flex: 1;
   min-height: 0;
@@ -175,7 +208,7 @@ html, body {
 }
 
 .screen-view {
-  order: 2;
+  order: 3;
   position: relative;
   flex: 1;
   min-height: 0;
@@ -262,7 +295,7 @@ html, body {
 }
 
 .buttons-row {
-  order: 4;
+  order: 5;
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px;
@@ -275,7 +308,7 @@ html, body {
 }
 
 .quick-bar {
-  order: 3;
+  order: 4;
   display: none;
   gap: 6px;
   flex-shrink: 0;
@@ -499,8 +532,57 @@ html, body {
 /* Layout & Theme Pickers */
 .layout-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 8px;
+}
+
+/* Floating Keyboard Chooser Modal */
+.kbd-choice-modal {
+  max-width: 390px;
+}
+
+.kbd-choice-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.kbd-choice-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+  padding: 16px 10px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: border-color 0.12s ease, background 0.12s ease, transform 0.08s ease;
+}
+
+.kbd-choice-card:active {
+  border-color: var(--accent);
+  background: rgba(59, 130, 246, 0.14);
+  transform: scale(0.98);
+}
+
+.kbd-choice-icon {
+  font-size: 26px;
+  line-height: 1;
+}
+
+.kbd-choice-card strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.kbd-choice-card small {
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--muted);
 }
 
 .layout-card {
@@ -536,14 +618,10 @@ html, body {
 }
 
 .lp-classic::before,
-.lp-classic::after,
-.lp-clean::before,
 .lp-pro::before,
 .lp-pro::after,
 .lp-top-buttons::before,
-.lp-top-buttons::after,
-.lp-split::before,
-.lp-split::after {
+.lp-top-buttons::after {
   content: "";
   position: absolute;
   left: 3px;
@@ -551,8 +629,7 @@ html, body {
   border-radius: 2px;
 }
 
-.lp-classic::before,
-.lp-clean::before {
+.lp-classic::before {
   top: 4px;
   height: 4px;
   background: var(--border);
@@ -563,15 +640,6 @@ html, body {
   height: 10px;
   background: linear-gradient(90deg, var(--accent) 47%, transparent 47%, transparent 53%, var(--accent) 53%);
   opacity: 0.7;
-}
-
-.lp-clean::after {
-  content: "";
-  position: absolute;
-  inset: 11px 3px 4px;
-  border-radius: 3px;
-  border: 1px dashed var(--accent);
-  opacity: 0.5;
 }
 
 .lp-zen {
@@ -588,22 +656,6 @@ html, body {
   height: 6px;
   border-radius: 50%;
   background: var(--accent);
-}
-
-.lp-split::before {
-  top: 4px;
-  height: 4px;
-  background: var(--border);
-}
-
-.lp-split::after {
-  top: 12px;
-  bottom: 6px;
-  left: 50%;
-  right: auto;
-  width: 1px;
-  background: var(--accent);
-  opacity: 0.7;
 }
 
 .lp-pro::before {
@@ -898,7 +950,7 @@ html, body {
 
 /* Built-in Mini Laptop Keyboard (full-area standalone view) */
 .laptop-kbd {
-  order: 2;
+  order: 3;
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -1000,36 +1052,33 @@ html, body {
   box-shadow: 0 1px 0 rgba(0, 0, 0, 0.55);
 }
 
-/* Touchpad Layout Presets (never hide topbar while keyboard view is active) */
-body[data-layout="clean"]:not(.mode-keyboard) .buttons-row {
-  display: none;
+/* Touchpad Layout Presets (never hide topbar while any keyboard view is active) */
+body.mode-phone-kbd .buttons-row,
+body.mode-phone-kbd .quick-bar {
+  display: none !important;
 }
 
-body[data-layout="zen"]:not(.mode-keyboard) .app {
+body[data-layout="zen"]:not(.mode-keyboard):not(.mode-phone-kbd) .app {
   padding: 0;
   gap: 0;
 }
 
-body[data-layout="zen"]:not(.mode-keyboard) .topbar,
-body[data-layout="zen"]:not(.mode-keyboard) .buttons-row {
+body[data-layout="zen"]:not(.mode-keyboard):not(.mode-phone-kbd) .topbar,
+body[data-layout="zen"]:not(.mode-keyboard):not(.mode-phone-kbd) .buttons-row {
   display: none;
 }
 
-body[data-layout="zen"]:not(.mode-keyboard) .pad,
-body[data-layout="zen"]:not(.mode-keyboard) .screen-view {
+body[data-layout="zen"]:not(.mode-keyboard):not(.mode-phone-kbd) .pad,
+body[data-layout="zen"]:not(.mode-keyboard):not(.mode-phone-kbd) .screen-view {
   border-radius: 0;
   border: none;
 }
 
-body[data-layout="zen"]:not(.mode-keyboard) .zen-controls {
+body[data-layout="zen"]:not(.mode-keyboard):not(.mode-phone-kbd) .zen-controls {
   display: flex;
 }
 
-body[data-layout="split"]:not(.mode-keyboard) .buttons-row {
-  display: none;
-}
-
-body[data-layout="split"]:not([data-click-zone="off"]):not(.mode-keyboard):not(.mode-screen) .pad-split-overlay {
+body[data-layout="zen"][data-show-split="true"]:not([data-click-zone="off"]):not(.mode-keyboard):not(.mode-phone-kbd):not(.mode-screen) .pad-split-overlay {
   display: flex;
 }
 
@@ -1043,31 +1092,31 @@ body[data-click-zone="bottom"] .pad-split-divider {
   margin: 10px 0;
 }
 
-body[data-layout="pro"]:not(.mode-keyboard) .quick-bar {
+body[data-layout="pro"]:not(.mode-keyboard):not(.mode-phone-kbd) .quick-bar {
   display: flex;
 }
 
-body[data-layout="pro"]:not(.mode-keyboard) .buttons-row {
+body[data-layout="pro"]:not(.mode-keyboard):not(.mode-phone-kbd) .buttons-row {
   grid-template-columns: 1fr 0.48fr 1fr;
 }
 
-body[data-layout="pro"]:not(.mode-keyboard) .middle-btn {
+body[data-layout="pro"]:not(.mode-keyboard):not(.mode-phone-kbd) .middle-btn {
   display: block;
 }
 
-body[data-layout="top-buttons"]:not(.mode-keyboard) .buttons-row {
-  order: 2;
+body[data-layout="top-buttons"]:not(.mode-keyboard):not(.mode-phone-kbd) .buttons-row {
+  order: 3;
   height: 54px;
   grid-template-columns: 1fr 0.48fr 1fr;
 }
 
-body[data-layout="top-buttons"]:not(.mode-keyboard) .middle-btn {
+body[data-layout="top-buttons"]:not(.mode-keyboard):not(.mode-phone-kbd) .middle-btn {
   display: block;
 }
 
-body[data-layout="top-buttons"]:not(.mode-keyboard) .pad,
-body[data-layout="top-buttons"]:not(.mode-keyboard) .screen-view {
-  order: 3;
+body[data-layout="top-buttons"]:not(.mode-keyboard):not(.mode-phone-kbd) .pad,
+body[data-layout="top-buttons"]:not(.mode-keyboard):not(.mode-phone-kbd) .screen-view {
+  order: 4;
 }
 
 /* Visual Themes */
