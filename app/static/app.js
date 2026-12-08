@@ -10,6 +10,7 @@
   const keyboardBar = document.getElementById("keyboardBar");
   const textBar = document.getElementById("textBar");
   const typedPreview = document.getElementById("typedPreview");
+  const voiceInputBtn = document.getElementById("voiceInputBtn");
   const switchKbdModeBtn = document.getElementById("switchKbdModeBtn");
   const textSendEnterBtn = document.getElementById("textSendEnterBtn");
   const textBarCloseBtn = document.getElementById("textBarCloseBtn");
@@ -17,6 +18,7 @@
   const closeKbdChoiceBtn = document.getElementById("closeKbdChoiceBtn");
   const chooseSiteKbdBtn = document.getElementById("chooseSiteKbdBtn");
   const choosePhoneKbdBtn = document.getElementById("choosePhoneKbdBtn");
+  const chooseVoiceKbdBtn = document.getElementById("chooseVoiceKbdBtn");
   const buttonsRow = document.querySelector(".buttons-row");
   const screenBtn = document.getElementById("screenBtn");
   const screenView = document.getElementById("screenView");
@@ -277,6 +279,7 @@
   let pingInterval = null;
   let healthCheckTimer = null;
   let stopActiveKeyRepeat = null;
+  let stopActiveVoice = null;
   let activeKbdMode = null; // null | "site" | "phone"
   let openSiteKeyboard = null;
   let openPhoneKeyboard = null;
@@ -571,7 +574,24 @@
         typedText = nextValue;
       };
 
+      typedPreview.addEventListener("pointerdown", (e) => {
+        if (activeKbdMode === "site") {
+          e.preventDefault();
+          typedPreview.blur();
+        }
+      });
+
+      typedPreview.addEventListener("focus", () => {
+        if (activeKbdMode === "site") {
+          typedPreview.blur();
+        }
+      });
+
       typedPreview.addEventListener("input", (e) => {
+        if (activeKbdMode === "site") {
+          typedPreview.value = typedText;
+          return;
+        }
         if (e.isComposing) return;
         syncNativeDiff(typedPreview.value);
       });
@@ -845,7 +865,147 @@
       if (kbdChoiceModal) kbdChoiceModal.classList.remove("hidden");
     };
 
+    let voiceRecognition = null;
+    let voiceActive = false;
+
+    function stopVoiceInput() {
+      if (voiceRecognition) {
+        const rec = voiceRecognition;
+        voiceRecognition = null;
+        rec.onresult = null;
+        rec.onerror = null;
+        rec.onend = null;
+        try { rec.stop(); } catch (_) {}
+      }
+      voiceActive = false;
+      if (voiceInputBtn) {
+        voiceInputBtn.classList.remove("recording");
+      }
+      if (typedPreview && activeKbdMode === "phone") {
+        typedPreview.value = typedText;
+        typedPreview.placeholder = "Печатай или диктуй с клавиатуры телефона...";
+      }
+    }
+
+    stopActiveVoice = stopVoiceInput;
+
+    function startVoiceInput() {
+      if (voiceActive) {
+        stopVoiceInput();
+        return;
+      }
+
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!window.isSecureContext || !SpeechRec) {
+        if (openPhoneKeyboard) openPhoneKeyboard();
+        if (typedPreview) {
+          typedPreview.placeholder = "Нажми 🎤 на клавиатуре телефона для диктовки...";
+        }
+        showBadge("Нажми 🎤 на клавиатуре телефона");
+        return;
+      }
+
+      activeKbdMode = "phone";
+      if (closeKbdChooser) closeKbdChooser();
+      stopKeyRepeat();
+      keyboardBtn.classList.add("active");
+      document.body.classList.remove("mode-keyboard");
+      document.body.classList.add("mode-phone-kbd");
+      if (textBar) textBar.classList.remove("hidden");
+      keyboardBar.classList.add("hidden");
+      pad.classList.toggle("hidden", screenViewOpen);
+      if (buttonsRow) buttonsRow.classList.add("hidden");
+      if (switchKbdModeBtn) {
+        switchKbdModeBtn.textContent = "⌨";
+        switchKbdModeBtn.title = "Переключить на клавиатуру сайта";
+      }
+      if (typedPreview) {
+        typedPreview.readOnly = false;
+        typedPreview.setAttribute("inputmode", "text");
+        typedPreview.placeholder = "Слушаю... говорите";
+        typedPreview.blur();
+      }
+
+      const rec = new SpeechRec();
+      rec.lang = kbdLang === "en" ? "en-US" : "ru-RU";
+      rec.continuous = true;
+      rec.interimResults = true;
+      let processedIdx = 0;
+
+      voiceRecognition = rec;
+      voiceActive = true;
+      if (voiceInputBtn) {
+        voiceInputBtn.classList.add("recording");
+      }
+
+      rec.onresult = (event) => {
+        if (voiceRecognition !== rec) return;
+        let interim = "";
+        let finalizedChunk = "";
+        for (let i = Math.max(processedIdx, event.resultIndex); i < event.results.length; i++) {
+          const res = event.results[i];
+          const transcript = res[0] ? res[0].transcript : "";
+          if (res.isFinal) {
+            let piece = transcript.trim();
+            if (piece) {
+              if (typedText && !typedText.endsWith(" ")) {
+                piece = " " + piece;
+              }
+              finalizedChunk += piece;
+            }
+            processedIdx = i + 1;
+          } else {
+            interim += transcript;
+          }
+        }
+        if (finalizedChunk) {
+          send({ t: "text", v: finalizedChunk });
+          updateTypedPreview("text", finalizedChunk);
+        }
+        if (typedPreview) {
+          const sep = interim && typedText && !typedText.endsWith(" ") && !interim.startsWith(" ") ? " " : "";
+          typedPreview.value = typedText + sep + interim;
+          typedPreview.scrollLeft = typedPreview.scrollWidth;
+        }
+      };
+
+      rec.onerror = (event) => {
+        if (voiceRecognition !== rec) return;
+        const err = event && event.error;
+        stopVoiceInput();
+        if (err === "not-allowed" || err === "service-not-allowed") {
+          if (openPhoneKeyboard) openPhoneKeyboard();
+          if (typedPreview) {
+            typedPreview.placeholder = "Нажми 🎤 на клавиатуре телефона для диктовки...";
+          }
+          showBadge("Нажми 🎤 на клавиатуре телефона");
+        }
+      };
+
+      rec.onend = () => {
+        if (voiceRecognition !== rec) return;
+        voiceRecognition = null;
+        voiceActive = false;
+        if (voiceInputBtn) {
+          voiceInputBtn.classList.remove("recording");
+        }
+        if (typedPreview) {
+          typedPreview.value = typedText;
+          typedPreview.placeholder = "Печатай или диктуй с клавиатуры телефона...";
+        }
+      };
+
+      try {
+        rec.start();
+      } catch (_) {
+        stopVoiceInput();
+        if (openPhoneKeyboard) openPhoneKeyboard();
+        showBadge("Нажми 🎤 на клавиатуре телефона");
+      }
+    }
+
     openSiteKeyboard = () => {
+      stopVoiceInput();
       activeKbdMode = "site";
       closeKbdChooser();
       keyboardBtn.classList.add("active");
@@ -859,10 +1019,16 @@
         switchKbdModeBtn.textContent = "📱";
         switchKbdModeBtn.title = "Переключить на клавиатуру телефона";
       }
-      if (typedPreview) typedPreview.blur();
+      if (typedPreview) {
+        typedPreview.readOnly = true;
+        typedPreview.setAttribute("inputmode", "none");
+        typedPreview.placeholder = "Ввод с клавиатуры сайта...";
+        typedPreview.blur();
+      }
     };
 
     openPhoneKeyboard = () => {
+      stopVoiceInput();
       activeKbdMode = "phone";
       closeKbdChooser();
       stopKeyRepeat();
@@ -877,10 +1043,16 @@
         switchKbdModeBtn.textContent = "⌨";
         switchKbdModeBtn.title = "Переключить на клавиатуру сайта";
       }
-      if (typedPreview) typedPreview.focus();
+      if (typedPreview) {
+        typedPreview.readOnly = false;
+        typedPreview.setAttribute("inputmode", "text");
+        typedPreview.placeholder = "Печатай или диктуй с клавиатуры телефона...";
+        typedPreview.focus();
+      }
     };
 
     closeKeyboardMode = () => {
+      stopVoiceInput();
       activeKbdMode = null;
       closeKbdChooser();
       stopKeyRepeat();
@@ -890,6 +1062,8 @@
       if (textBar) textBar.classList.add("hidden");
       keyboardBar.classList.add("hidden");
       if (typedPreview) {
+        typedPreview.readOnly = false;
+        typedPreview.setAttribute("inputmode", "text");
         typedPreview.blur();
         updateTypedPreview("clear");
       }
@@ -917,6 +1091,21 @@
     if (choosePhoneKbdBtn) {
       choosePhoneKbdBtn.addEventListener("click", () => {
         openPhoneKeyboard();
+        haptic(10);
+      });
+    }
+
+    if (chooseVoiceKbdBtn) {
+      chooseVoiceKbdBtn.addEventListener("click", () => {
+        closeKbdChooser();
+        startVoiceInput();
+        haptic(10);
+      });
+    }
+
+    if (voiceInputBtn) {
+      voiceInputBtn.addEventListener("click", () => {
+        startVoiceInput();
         haptic(10);
       });
     }
@@ -2136,6 +2325,7 @@
 
   function resetTouchState() {
     if (stopActiveKeyRepeat) stopActiveKeyRepeat();
+    if (stopActiveVoice) stopActiveVoice();
     cancelLongPress();
     closeZenMenu();
     longPressFired = false;

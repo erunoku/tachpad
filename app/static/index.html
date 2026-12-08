@@ -10,7 +10,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
   <link rel="apple-touch-icon" href="./icon-192.png">
-  <link rel="stylesheet" href="./style.css?v=45">
+  <link rel="stylesheet" href="./style.css?v=46">
 </head>
 <body>
   <div class="app">
@@ -106,6 +106,7 @@
         autocapitalize="off"
         spellcheck="false"
       >
+      <button class="text-bar-btn voice-btn" id="voiceInputBtn" type="button" title="Голосовой ввод">🎤</button>
       <button class="text-bar-btn" id="switchKbdModeBtn" type="button" title="Переключить клавиатуру (сайт / телефон)">📱</button>
       <button class="text-bar-btn enter-btn" id="textSendEnterBtn" type="button" title="Отправить Enter">↵</button>
       <button class="text-bar-btn" id="textBarCloseBtn" type="button" title="Закрыть клавиатуру">✕</button>
@@ -284,10 +285,17 @@
           <strong>Клавиатура телефона</strong>
           <small>Системная клавиатура + строка текста сверху</small>
         </button>
+        <button class="kbd-choice-card voice-card" id="chooseVoiceKbdBtn" type="button">
+          <span class="kbd-choice-icon">🎤</span>
+          <span class="kbd-choice-text">
+            <strong>Голосовой ввод</strong>
+            <small>Диктовка голосом сразу на ноутбук</small>
+          </span>
+        </button>
       </div>
     </div>
   </div>
 
-  <script src="./app.js?v=45"></script>
+  <script src="./app.js?v=46"></script>
 </body>
 </html>
