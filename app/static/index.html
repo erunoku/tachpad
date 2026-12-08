@@ -10,7 +10,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
   <link rel="apple-touch-icon" href="./icon-192.png">
-  <link rel="stylesheet" href="./style.css?v=38">
+  <link rel="stylesheet" href="./style.css?v=39">
 </head>
 <body>
   <div class="app">
@@ -66,30 +66,18 @@
     </section>
 
     <main class="pad" id="pad">
+      <div class="pad-split-overlay" aria-hidden="true">
+        <div class="pad-split-half pad-split-left" id="padSplitLeft">
+          <span class="pad-split-label">ЛКМ</span>
+        </div>
+        <div class="pad-split-divider"></div>
+        <div class="pad-split-half pad-split-right" id="padSplitRight">
+          <span class="pad-split-label">ПКМ</span>
+        </div>
+      </div>
       <div class="edge-scroll-indicator"></div>
       <div class="gesture-badge" id="gestureBadge"></div>
     </main>
-
-    <section class="full-buttons-pad" id="fullButtonsPad" aria-label="Полноэкранные кнопки мыши">
-      <div class="full-main-btns">
-        <button class="mouse-btn full-btn" id="fullLeftBtn" type="button">
-          <span class="full-btn-title">ЛКМ</span>
-          <span class="full-btn-sub">Удержание / клик</span>
-        </button>
-        <button class="mouse-btn full-btn" id="fullRightBtn" type="button">
-          <span class="full-btn-title">ПКМ</span>
-          <span class="full-btn-sub">Контекстное меню</span>
-        </button>
-      </div>
-      <div class="full-aux-row">
-        <button class="mouse-btn full-aux-btn" id="fullMiddleBtn" type="button">СКМ</button>
-        <button class="mouse-btn full-aux-btn" id="fullDblBtn" type="button">2× ЛКМ</button>
-        <button class="mouse-btn full-aux-btn" id="fullDragBtn" type="button">Drag Lock</button>
-      </div>
-      <div class="full-scroll-strip" id="fullScrollStrip">
-        <span>↕ Свайп для прокрутки</span>
-      </div>
-    </section>
 
     <section class="quick-bar" id="quickBar" aria-label="Быстрые действия">
       <button class="quick-btn" type="button" data-gesture="back" title="Назад">←</button>
@@ -131,7 +119,7 @@
             </button>
             <button class="layout-card" type="button" data-layout="split">
               <span class="layout-preview lp-split"></span>
-              <span>Экран-кнопки</span>
+              <span>ЛКМ | ПКМ</span>
             </button>
             <button class="layout-card" type="button" data-layout="pro">
               <span class="layout-preview lp-pro"></span>
@@ -211,6 +199,6 @@
     </div>
   </div>
 
-  <script src="./app.js?v=38"></script>
+  <script src="./app.js?v=39"></script>
 </body>
 </html>

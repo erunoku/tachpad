@@ -26,12 +26,8 @@
   const themeColorMeta = document.getElementById("themeColorMeta");
   const zenFab = document.getElementById("zenFab");
   const zenStatusDot = document.getElementById("zenStatusDot");
-  const fullLeftBtn = document.getElementById("fullLeftBtn");
-  const fullRightBtn = document.getElementById("fullRightBtn");
-  const fullMiddleBtn = document.getElementById("fullMiddleBtn");
-  const fullDblBtn = document.getElementById("fullDblBtn");
-  const fullDragBtn = document.getElementById("fullDragBtn");
-  const fullScrollStrip = document.getElementById("fullScrollStrip");
+  const padSplitLeft = document.getElementById("padSplitLeft");
+  const padSplitRight = document.getElementById("padSplitRight");
   const quickBar = document.getElementById("quickBar");
   const layoutGrid = document.getElementById("layoutGrid");
   const themeGrid = document.getElementById("themeGrid");
@@ -156,8 +152,10 @@
       applyAppearance();
       saveSettings();
       haptic(10);
-      if (settings.layout === "zen") {
-        showBadge("Весь экран: меню ⚙ в углу");
+      if (settings.layout === "split") {
+        showBadge("Тап слева: ЛКМ • справа: ПКМ");
+      } else if (settings.layout === "zen") {
+        showBadge("Весь экран: ЛКМ | ПКМ • ⚙ в углу");
       }
     });
   }
@@ -345,9 +343,6 @@
     if (dragLocked === nextState) return;
     dragLocked = nextState;
     dragLockBtn.classList.toggle("active", dragLocked);
-    if (fullDragBtn) {
-      fullDragBtn.classList.toggle("active", dragLocked);
-    }
     send({ t: dragLocked ? "md" : "mu", b: "left" });
     haptic(15);
     showBadge(dragLocked ? "Drag Lock: ВКЛ" : "Drag Lock: ВЫКЛ");
@@ -386,27 +381,6 @@
   if (middleBtn) bindMouseButton(middleBtn, "middle");
   bindMouseButton(rightBtn, "right");
 
-  if (fullLeftBtn) bindMouseButton(fullLeftBtn, "left");
-  if (fullRightBtn) bindMouseButton(fullRightBtn, "right");
-  if (fullMiddleBtn) bindMouseButton(fullMiddleBtn, "middle");
-
-  if (fullDblBtn) {
-    fullDblBtn.addEventListener("pointerdown", (e) => {
-      e.preventDefault();
-      fullDblBtn.classList.add("pressed");
-      send({ t: "c", b: "left", d: true });
-      haptic(14);
-      setTimeout(() => fullDblBtn.classList.remove("pressed"), 140);
-    });
-  }
-
-  if (fullDragBtn) {
-    fullDragBtn.addEventListener("pointerdown", (e) => {
-      e.preventDefault();
-      setDragLock(!dragLocked);
-    });
-  }
-
   if (quickBar) {
     quickBar.addEventListener("pointerdown", (e) => {
       const btn = e.target.closest(".quick-btn");
@@ -425,56 +399,6 @@
         showBadge(btn.textContent.trim());
       }
     });
-  }
-
-  if (fullScrollStrip) {
-    let stripTouchId = null;
-    let stripPrev = null;
-
-    const resetStripScroll = () => {
-      stripTouchId = null;
-      stripPrev = null;
-      fullScrollStrip.classList.remove("active");
-    };
-
-    fullScrollStrip.addEventListener("touchstart", (e) => {
-      e.preventDefault();
-      if (e.changedTouches.length === 0) return;
-      const t = e.changedTouches[0];
-      stripTouchId = t.identifier;
-      stripPrev = getPadCoords(t);
-      fullScrollStrip.classList.add("active");
-    }, { passive: false });
-
-    fullScrollStrip.addEventListener("touchmove", (e) => {
-      if (stripTouchId === null || !stripPrev) return;
-      e.preventDefault();
-      for (let i = 0; i < e.touches.length; i++) {
-        const t = e.touches[i];
-        if (t.identifier !== stripTouchId) continue;
-        const cur = getPadCoords(t);
-        const dir = settings.naturalScroll ? 1 : -1;
-        const dx = (cur.x - stripPrev.x) * settings.scrollSpeed * 10.0 * dir;
-        const dy = (cur.y - stripPrev.y) * settings.scrollSpeed * 10.0 * dir;
-        stripPrev = cur;
-        if (Math.abs(dx) > 0.2 || Math.abs(dy) > 0.2) {
-          queueScroll(dx, dy);
-        }
-        break;
-      }
-    }, { passive: false });
-
-    fullScrollStrip.addEventListener("touchend", (e) => {
-      for (let i = 0; i < e.changedTouches.length; i++) {
-        if (e.changedTouches[i].identifier === stripTouchId) {
-          e.preventDefault();
-          resetStripScroll();
-          break;
-        }
-      }
-    }, { passive: false });
-
-    fullScrollStrip.addEventListener("touchcancel", resetStripScroll, { passive: false });
   }
 
   // --- Built-in Mini Laptop Keyboard ---
@@ -1299,6 +1223,25 @@
     }
   }
 
+  function isSplitTapMode() {
+    return settings.layout === "split" || settings.layout === "zen";
+  }
+
+  function isTapOnRightHalf(clientX, clientY) {
+    const rect = pad.getBoundingClientRect();
+    if (isManualLandscapeActive()) {
+      return (clientY - rect.top) >= rect.height / 2;
+    }
+    return (clientX - rect.left) >= rect.width / 2;
+  }
+
+  function flashSplitHalf(side) {
+    const el = side === "right" ? padSplitRight : padSplitLeft;
+    if (!el) return;
+    el.classList.add("flash");
+    setTimeout(() => el.classList.remove("flash"), 160);
+  }
+
   function spawnPadRipple(clientX, clientY) {
     const rect = pad.getBoundingClientRect();
     let x = clientX - rect.left;
@@ -1364,7 +1307,12 @@
         pendingDoubleTap = false;
         isEdgeScroll = false;
         cursorMoved = true;
-      } else if (!isEdgeScroll && now - lastTapTime < 380 && !dragLocked) {
+      } else if (
+        !isEdgeScroll &&
+        now - lastTapTime < 380 &&
+        !dragLocked &&
+        !(isSplitTapMode() && isTapOnRightHalf(padTouches[0].clientX, padTouches[0].clientY))
+      ) {
         // Wait for movement (>6px) before holding left button, so fast double-tap stays a clean double-click
         pendingDoubleTap = true;
       } else {
@@ -1625,10 +1573,22 @@
       ) {
         if (maxFingers === 1) {
           if (!dragLocked) {
-            send({ t: "c", b: "left", d: false });
-            lastTapTime = pendingDoubleTap ? 0 : now;
-            haptic(10);
-            spawnPadRipple(lastTapClientX, lastTapClientY);
+            if (isSplitTapMode() && isTapOnRightHalf(lastTapClientX, lastTapClientY)) {
+              send({ t: "c", b: "right", d: false });
+              lastTapTime = 0;
+              haptic(14);
+              showBadge("ПКМ");
+              flashSplitHalf("right");
+              spawnPadRipple(lastTapClientX, lastTapClientY);
+            } else {
+              send({ t: "c", b: "left", d: false });
+              lastTapTime = pendingDoubleTap ? 0 : now;
+              haptic(10);
+              if (isSplitTapMode()) {
+                flashSplitHalf("left");
+              }
+              spawnPadRipple(lastTapClientX, lastTapClientY);
+            }
           }
         } else if (maxFingers === 2) {
           send({ t: "c", b: "right", d: false });
