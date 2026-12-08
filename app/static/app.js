@@ -85,9 +85,9 @@
   const VALID_CLICK_ZONES = new Set(["bottom", "full"]);
   const VALID_SCREEN_QUALITIES = new Set(["smooth", "balanced", "sharp"]);
   const SCREEN_QUALITY_PARAMS = {
-    smooth: { w: 1440, q: 82 },
-    balanced: { w: 1920, q: 88 },
-    sharp: { w: 2560, q: 93 },
+    smooth: { w: 1600, q: 84 },
+    balanced: { w: 1920, q: 90 },
+    sharp: { w: 3840, q: 95 },
   };
   const VALID_DEFAULT_KBDS = new Set(["ask", "site", "phone", "voice"]);
   const VOICE_LANGS = ["ru-RU", "en-US", "kk-KZ"];
@@ -3372,6 +3372,18 @@
     }
   });
   window.addEventListener("pagehide", resetTouchState);
+
+  // Prevent iOS Safari pinch/double-tap page zoom outside modals
+  document.addEventListener("gesturestart", (e) => {
+    if (!e.target.closest || !e.target.closest(".modal")) {
+      e.preventDefault();
+    }
+  }, { passive: false });
+  document.addEventListener("gesturechange", (e) => {
+    if (!e.target.closest || !e.target.closest(".modal")) {
+      e.preventDefault();
+    }
+  }, { passive: false });
 
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("./sw.js").catch(() => {});

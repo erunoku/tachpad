@@ -7,8 +7,8 @@ import threading
 import mss
 from PIL import Image
 
-MAX_WIDTH = 2560
-JPEG_QUALITY = 92
+MAX_WIDTH = 3840
+JPEG_QUALITY = 95
 _thread_local = threading.local()
 
 
@@ -45,7 +45,7 @@ def capture_screen_frame(
     monitor = screen.monitors[idx]
     shot = screen.grab(monitor)
 
-    target_width = max(640, min(2560, max_width)) if max_width is not None else MAX_WIDTH
+    target_width = max(640, min(3840, max_width)) if max_width is not None else MAX_WIDTH
     target_quality = max(45, min(95, jpeg_quality)) if jpeg_quality is not None else JPEG_QUALITY
 
     image = Image.frombytes("RGB", shot.size, shot.bgra, "raw", "BGRX")

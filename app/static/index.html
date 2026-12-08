@@ -3,14 +3,16 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="format-detection" content="telephone=no">
   <meta name="theme-color" id="themeColorMeta" content="#0d1117">
   <title>Phone Touchpad</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
   <link rel="apple-touch-icon" href="./icon-192.png">
-  <link rel="stylesheet" href="./style.css?v=55">
+  <link rel="stylesheet" href="./style.css?v=56">
 </head>
 <body>
   <div class="app">
@@ -273,9 +275,9 @@
         <label class="setting-item">
           <span>Плавность экрана (FPS / чёткость)</span>
           <select id="screenQualitySelect" class="setting-select">
-            <option value="smooth">Плавный (1440px, высокий FPS)</option>
+            <option value="smooth">Плавный (1600px, высокий FPS)</option>
             <option value="balanced">Баланс (1920px, чёткий Full HD)</option>
-            <option value="sharp">Максимум чёткости и качества (до 2560px)</option>
+            <option value="sharp">Максимум качества (до 4K, 95%)</option>
           </select>
         </label>
 
@@ -369,6 +371,6 @@
     </div>
   </div>
 
-  <script src="./app.js?v=55"></script>
+  <script src="./app.js?v=56"></script>
 </body>
 </html>
