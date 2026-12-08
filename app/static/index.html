@@ -10,7 +10,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
   <link rel="apple-touch-icon" href="./icon-192.png">
-  <link rel="stylesheet" href="./style.css?v=48">
+  <link rel="stylesheet" href="./style.css?v=49">
 </head>
 <body>
   <div class="app">
@@ -169,10 +169,6 @@
               <span class="layout-preview lp-classic"></span>
               <span>Классика</span>
             </button>
-            <button class="layout-card" type="button" data-layout="pro">
-              <span class="layout-preview lp-pro"></span>
-              <span>Pro + панель</span>
-            </button>
             <button class="layout-card" type="button" data-layout="top-buttons">
               <span class="layout-preview lp-top-buttons"></span>
               <span>Кнопки сверху</span>
@@ -210,6 +206,11 @@
             <option value="in-pad-visible">Внутри тачпада (с разметкой ЛКМ | ПКМ)</option>
             <option value="off">Выкл (только 2 пальца / удержание)</option>
           </select>
+        </label>
+
+        <label class="setting-toggle" id="showMiddleBtnRow">
+          <span>Кнопка СКМ (средняя кнопка)</span>
+          <input type="checkbox" id="showMiddleBtnToggle">
         </label>
 
         <label class="setting-item" id="clickZoneRow">
@@ -358,6 +359,6 @@
     </div>
   </div>
 
-  <script src="./app.js?v=48"></script>
+  <script src="./app.js?v=49"></script>
 </body>
 </html>

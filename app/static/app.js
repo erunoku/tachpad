@@ -56,6 +56,8 @@
   const vibrateToggle = document.getElementById("vibrateToggle");
   const threeFingerSelect = document.getElementById("threeFingerSelect");
   const buttonsStyleSelect = document.getElementById("buttonsStyleSelect");
+  const showMiddleBtnRow = document.getElementById("showMiddleBtnRow");
+  const showMiddleBtnToggle = document.getElementById("showMiddleBtnToggle");
   const clickZoneRow = document.getElementById("clickZoneRow");
   const clickZoneSelect = document.getElementById("clickZoneSelect");
   const bottomZoneItem = document.getElementById("bottomZoneItem");
@@ -76,7 +78,7 @@
   const voiceClearBtn = document.getElementById("voiceClearBtn");
 
   const STORAGE_KEY = "phone_touchpad_settings_v1";
-  const VALID_LAYOUTS = new Set(["zen", "classic", "pro", "top-buttons"]);
+  const VALID_LAYOUTS = new Set(["zen", "classic", "top-buttons"]);
   const VALID_BUTTON_STYLES = new Set(["cutout", "in-pad", "in-pad-visible", "off"]);
   const VALID_CLICK_ZONES = new Set(["bottom", "full"]);
   const VALID_DEFAULT_KBDS = new Set(["ask", "site", "phone", "voice"]);
@@ -98,6 +100,7 @@
     layout: "classic",
     theme: "dark",
     buttonsStyle: "cutout",
+    showMiddleBtn: false,
     clickZoneMode: "bottom",
     bottomZoneHeight: 28,
     defaultKbd: "ask",
@@ -123,11 +126,13 @@
     const defaultKbd = VALID_DEFAULT_KBDS.has(settings.defaultKbd) ? settings.defaultKbd : "ask";
     const voiceLang = VOICE_LANGS.includes(settings.voiceLang) ? settings.voiceLang : "ru-RU";
     const showVoiceFab = Boolean(settings.showVoiceFab);
+    const showMiddleBtn = Boolean(settings.showMiddleBtn);
     const usesInPadZones = buttonsStyle === "in-pad" || buttonsStyle === "in-pad-visible";
 
     settings.layout = layout;
     settings.theme = theme;
     settings.buttonsStyle = buttonsStyle;
+    settings.showMiddleBtn = showMiddleBtn;
     settings.clickZoneMode = clickZoneMode;
     settings.bottomZoneHeight = bottomZoneHeight;
     settings.defaultKbd = defaultKbd;
@@ -140,12 +145,19 @@
     document.body.dataset.clickZone = clickZoneMode;
     document.body.style.setProperty("--click-zone-height", `${bottomZoneHeight}%`);
     document.body.classList.toggle("has-voice-fab", showVoiceFab);
+    document.body.classList.toggle("show-middle-btn", showMiddleBtn);
 
     if (themeColorMeta) {
       themeColorMeta.setAttribute("content", THEME_COLORS[theme]);
     }
     if (buttonsStyleSelect) {
       buttonsStyleSelect.value = buttonsStyle;
+    }
+    if (showMiddleBtnToggle) {
+      showMiddleBtnToggle.checked = showMiddleBtn;
+    }
+    if (showMiddleBtnRow) {
+      showMiddleBtnRow.classList.toggle("hidden", buttonsStyle !== "cutout");
     }
     if (clickZoneSelect) {
       clickZoneSelect.value = clickZoneMode;
@@ -202,6 +214,8 @@
     } else if (settings.layout === "split") {
       settings.layout = "zen";
       if (!saved.buttonsStyle) settings.buttonsStyle = "in-pad-visible";
+    } else if (settings.layout === "pro") {
+      settings.layout = "classic";
     }
     if (saved.clickZoneMode === "off") {
       settings.buttonsStyle = "off";
@@ -272,6 +286,14 @@
   if (buttonsStyleSelect) {
     buttonsStyleSelect.addEventListener("change", () => {
       settings.buttonsStyle = buttonsStyleSelect.value;
+      applyAppearance();
+      saveSettings();
+    });
+  }
+
+  if (showMiddleBtnToggle) {
+    showMiddleBtnToggle.addEventListener("change", () => {
+      settings.showMiddleBtn = showMiddleBtnToggle.checked;
       applyAppearance();
       saveSettings();
     });
@@ -2397,10 +2419,10 @@
           flushPendingSingleTap();
         }
 
-        if (!isEdgeScroll && !isDoubleTapDrag && !pendingDoubleTap) {
+        if (!isEdgeScroll && !isDoubleTapDrag && !pendingDoubleTap && physicalButtonsHeld.size === 0) {
           longPressTimer = setTimeout(() => {
             longPressTimer = null;
-            if (!cursorMoved && totalMove < 4 && maxFingers === 1 && prevTouches.size === 1 && !isAnyLeftDragHeld()) {
+            if (!cursorMoved && totalMove < 4 && maxFingers === 1 && prevTouches.size === 1 && !isAnyLeftDragHeld() && physicalButtonsHeld.size === 0) {
               longPressFired = true;
               send({ t: "c", b: "right", d: false });
               haptic(18);
@@ -2902,6 +2924,11 @@
     swallowPadGesture = false;
     smoothedVelocity = 0;
     stopScrollMomentum();
+    for (const btnName of physicalButtonsHeld) {
+      if (btnName !== "left") {
+        send({ t: "mu", b: btnName });
+      }
+    }
     physicalButtonsHeld.clear();
     if (leftBtn) leftBtn.classList.remove("pressed");
     if (middleBtn) middleBtn.classList.remove("pressed");

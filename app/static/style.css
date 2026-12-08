@@ -558,7 +558,7 @@ body.mode-keyboard .typed-preview {
 /* Layout & Theme Pickers */
 .layout-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 8px;
 }
 
@@ -746,8 +746,7 @@ body.mode-screen .voice-assist-fab {
 }
 
 .lp-classic::before,
-.lp-pro::before,
-.lp-pro::after,
+.lp-classic::after,
 .lp-top-buttons::before,
 .lp-top-buttons::after {
   content: "";
@@ -784,19 +783,6 @@ body.mode-screen .voice-assist-fab {
   height: 6px;
   border-radius: 50%;
   background: var(--accent);
-}
-
-.lp-pro::before {
-  top: 4px;
-  height: 4px;
-  background: var(--border);
-}
-
-.lp-pro::after {
-  bottom: 4px;
-  height: 14px;
-  background: linear-gradient(180deg, var(--border) 0 4px, transparent 4px 6px, var(--accent) 6px 14px);
-  opacity: 0.75;
 }
 
 .lp-top-buttons::before {
@@ -1234,26 +1220,17 @@ body[data-click-zone="bottom"] .pad-split-divider {
   margin: 10px 0;
 }
 
-body[data-layout="pro"]:not(.mode-keyboard):not(.mode-phone-kbd) .quick-bar {
-  display: flex;
-}
-
-body[data-layout="pro"]:not(.mode-keyboard):not(.mode-phone-kbd) .buttons-row {
+body.show-middle-btn:not(.mode-keyboard):not(.mode-phone-kbd) .buttons-row {
   grid-template-columns: 1fr 0.48fr 1fr;
 }
 
-body[data-layout="pro"]:not(.mode-keyboard):not(.mode-phone-kbd) .middle-btn {
+body.show-middle-btn:not(.mode-keyboard):not(.mode-phone-kbd) .middle-btn {
   display: block;
 }
 
 body[data-layout="top-buttons"]:not(.mode-keyboard):not(.mode-phone-kbd) .buttons-row {
   order: 3;
   height: 54px;
-  grid-template-columns: 1fr 0.48fr 1fr;
-}
-
-body[data-layout="top-buttons"]:not(.mode-keyboard):not(.mode-phone-kbd) .middle-btn {
-  display: block;
 }
 
 body[data-layout="top-buttons"]:not(.mode-keyboard):not(.mode-phone-kbd) .pad,
