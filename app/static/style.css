@@ -745,21 +745,13 @@ body.mode-screen .voice-assist-fab {
   display: block;
 }
 
-.lp-classic::before,
 .lp-classic::after,
-.lp-top-buttons::before,
 .lp-top-buttons::after {
   content: "";
   position: absolute;
   left: 3px;
   right: 3px;
   border-radius: 2px;
-}
-
-.lp-classic::before {
-  top: 4px;
-  height: 4px;
-  background: var(--border);
 }
 
 .lp-classic::after {
@@ -785,14 +777,8 @@ body.mode-screen .voice-assist-fab {
   background: var(--accent);
 }
 
-.lp-top-buttons::before {
-  top: 4px;
-  height: 4px;
-  background: var(--border);
-}
-
 .lp-top-buttons::after {
-  top: 10px;
+  top: 4px;
   height: 9px;
   background: linear-gradient(90deg, var(--accent) 47%, transparent 47%, transparent 53%, var(--accent) 53%);
   opacity: 0.7;
@@ -1182,6 +1168,14 @@ body[data-buttons-style="cutout"]:not(.mode-keyboard):not(.mode-phone-kbd) .butt
   display: grid;
 }
 
+body:not(.mode-keyboard):not(.mode-phone-kbd) .topbar {
+  display: none;
+}
+
+body:not(.mode-keyboard):not(.mode-phone-kbd) .zen-controls {
+  display: flex;
+}
+
 body[data-layout="zen"]:not(.mode-keyboard):not(.mode-phone-kbd) .app {
   padding: 0;
   gap: 0;
@@ -1192,18 +1186,10 @@ body[data-layout="zen"][data-buttons-style="cutout"]:not(.mode-keyboard):not(.mo
   gap: 6px;
 }
 
-body[data-layout="zen"]:not(.mode-keyboard):not(.mode-phone-kbd) .topbar {
-  display: none;
-}
-
 body[data-layout="zen"]:not(.mode-keyboard):not(.mode-phone-kbd) .pad,
 body[data-layout="zen"]:not(.mode-keyboard):not(.mode-phone-kbd) .screen-view {
   border-radius: 0;
   border: none;
-}
-
-body[data-layout="zen"]:not(.mode-keyboard):not(.mode-phone-kbd) .zen-controls {
-  display: flex;
 }
 
 body[data-buttons-style="in-pad-visible"]:not(.mode-keyboard):not(.mode-phone-kbd):not(.mode-screen) .pad-split-overlay {
@@ -1231,6 +1217,7 @@ body.show-middle-btn:not(.mode-keyboard):not(.mode-phone-kbd) .middle-btn {
 body[data-layout="top-buttons"]:not(.mode-keyboard):not(.mode-phone-kbd) .buttons-row {
   order: 3;
   height: 54px;
+  padding-right: 68px;
 }
 
 body[data-layout="top-buttons"]:not(.mode-keyboard):not(.mode-phone-kbd) .pad,
