@@ -7,8 +7,8 @@ import threading
 import mss
 from PIL import Image
 
-MAX_WIDTH = 1280
-JPEG_QUALITY = 65
+MAX_WIDTH = 1920
+JPEG_QUALITY = 88
 _thread_local = threading.local()
 
 
@@ -44,10 +44,10 @@ def capture_screen_frame(monitor_index: int | None = None) -> ScreenFrame:
     image = Image.frombytes("RGB", shot.size, shot.bgra, "raw", "BGRX")
     if image.width > MAX_WIDTH:
         height = round(image.height * MAX_WIDTH / image.width)
-        image = image.resize((MAX_WIDTH, height), Image.Resampling.BILINEAR)
+        image = image.resize((MAX_WIDTH, height), Image.Resampling.BICUBIC)
 
     output = BytesIO()
-    image.save(output, format="JPEG", quality=JPEG_QUALITY)
+    image.save(output, format="JPEG", quality=JPEG_QUALITY, subsampling=0)
     return ScreenFrame(
         data=output.getvalue(),
         left=monitor["left"],
