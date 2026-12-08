@@ -1,8 +1,8 @@
-const CACHE_NAME = "phone-touchpad-v43";
+const CACHE_NAME = "phone-touchpad-v44";
 const ASSETS = [
   "./",
-  "./style.css?v=43",
-  "./app.js?v=43",
+  "./style.css?v=44",
+  "./app.js?v=44",
   "./icon-192.png",
   "./icon-512.png"
 ];
@@ -23,7 +23,12 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
-  if (url.pathname.endsWith("/ws") || url.pathname.endsWith("/health") || event.request.method !== "GET") {
+  if (
+    url.pathname.endsWith("/ws") ||
+    url.pathname.endsWith("/health") ||
+    url.pathname.endsWith("/screen.jpg") ||
+    event.request.method !== "GET"
+  ) {
     return;
   }
   event.respondWith(

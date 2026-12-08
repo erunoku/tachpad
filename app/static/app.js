@@ -247,6 +247,8 @@
   let ws = null;
   let reconnectTimer = null;
   let pingInterval = null;
+  let healthCheckTimer = null;
+  let stopActiveKeyRepeat = null;
 
   function setStatus(state, text) {
     statusDot.className = "status-dot " + state;
@@ -320,9 +322,16 @@
 
   function connect() {
     clearTimeout(reconnectTimer);
+    clearTimeout(healthCheckTimer);
     clearInterval(pingInterval);
     if (ws) {
-      try { ws.close(); } catch (_) {}
+      const staleSocket = ws;
+      ws = null;
+      staleSocket.onopen = null;
+      staleSocket.onmessage = null;
+      staleSocket.onclose = null;
+      staleSocket.onerror = null;
+      try { staleSocket.close(); } catch (_) {}
     }
 
     setStatus("", "Подключение...");
@@ -331,9 +340,11 @@
       setStatus("disconnected", "Откройте адрес с компьютера");
       return;
     }
-    ws = new WebSocket(url);
+    const socket = new WebSocket(url);
+    ws = socket;
 
-    ws.onopen = () => {
+    socket.onopen = () => {
+      if (ws !== socket) return;
       lastPongAt = performance.now();
       setStatus("connected", "Подключено");
       send({ t: "ping", ts: performance.now() });
@@ -344,6 +355,7 @@
         requestNativeTouch();
       }
       pingInterval = setInterval(() => {
+        if (ws !== socket) return;
         if (performance.now() - lastPongAt > 8000) {
           connect();
           return;
@@ -352,11 +364,13 @@
       }, 3000);
     };
 
-    ws.onmessage = (event) => {
+    socket.onmessage = (event) => {
+      if (ws !== socket) return;
       try {
         const msg = JSON.parse(event.data);
         if (msg.t === "pong" && typeof msg.ts === "number") {
           lastPongAt = performance.now();
+          clearTimeout(healthCheckTimer);
           const rtt = Math.max(1, Math.round(lastPongAt - msg.ts));
           setStatus("connected", `Подключено • ${rtt} мс`);
         } else if (msg.t === "error") {
@@ -385,16 +399,19 @@
       } catch (_) {}
     };
 
-    ws.onclose = () => {
+    socket.onclose = () => {
+      if (ws !== socket) return;
       clearInterval(pingInterval);
+      clearTimeout(healthCheckTimer);
       clearTimeout(screenTouchInitTimer);
       nativeTouchReady = false;
       setStatus("disconnected", "Отключено");
       reconnectTimer = setTimeout(connect, 1200);
     };
 
-    ws.onerror = () => {
-      try { ws.close(); } catch (_) {}
+    socket.onerror = () => {
+      if (ws !== socket) return;
+      try { socket.close(); } catch (_) {}
     };
   }
 
@@ -528,6 +545,17 @@
         syncNativeDiff(typedPreview.value);
       });
 
+      typedPreview.addEventListener("beforeinput", (e) => {
+        if (e.inputType === "deleteContentBackward" && typedPreview.value === "") {
+          e.preventDefault();
+          send({ t: "key", k: "backspace" });
+        } else if (e.inputType === "insertLineBreak") {
+          e.preventDefault();
+          send({ t: "key", k: "enter" });
+          updateTypedPreview("clear");
+        }
+      });
+
       typedPreview.addEventListener("keydown", (e) => {
         if (e.key === "Enter") {
           e.preventDefault();
@@ -545,6 +573,8 @@
       repeatDelayTimer = null;
       repeatTickTimer = null;
     }
+
+    stopActiveKeyRepeat = stopKeyRepeat;
 
     const F_ROW = [
       { label: "Esc", code: "escape", cls: "mod" },
@@ -647,6 +677,7 @@
     };
 
     function renderKeyboard() {
+      stopKeyRepeat();
       const rows = LAYOUTS[kbdLang].map((r, idx) => (idx === 0 && kbdFn ? FN_MEDIA_ROW : r));
       keyboardBar.innerHTML = "";
 
@@ -781,9 +812,15 @@
       const kbdOpen = !keyboardBar.classList.toggle("hidden");
       keyboardBtn.classList.toggle("active", kbdOpen);
       document.body.classList.toggle("mode-keyboard", kbdOpen);
+      if (!kbdOpen) {
+        stopKeyRepeat();
+      }
       if (typedPreview) {
         typedPreview.classList.toggle("hidden", !kbdOpen);
-        if (!kbdOpen) updateTypedPreview("clear");
+        if (!kbdOpen) {
+          typedPreview.blur();
+          updateTypedPreview("clear");
+        }
       }
       pad.classList.toggle("hidden", kbdOpen);
       if (buttonsRow) {
@@ -870,13 +907,18 @@
   }
 
   async function loadScreenFrame() {
-    if (!screenViewOpen) return;
+    if (!screenViewOpen || document.visibilityState === "hidden") return;
 
     if (screenFetchController) {
       screenFetchController.abort();
     }
     const controller = new AbortController();
     screenFetchController = controller;
+    let timedOut = false;
+    const fetchTimeout = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, 4000);
 
     try {
       const response = await fetch(`./screen.jpg?ts=${Date.now()}`, {
@@ -917,11 +959,20 @@
       };
       screenImage.onerror = () => {
         URL.revokeObjectURL(frameUrl);
+        if (screenFrameUrl === frameUrl) {
+          screenFrameUrl = null;
+        }
         showScreenError("Не удалось отобразить экран ноутбука.");
+        if (screenViewOpen) {
+          screenFrameTimer = setTimeout(loadScreenFrame, 800);
+        }
       };
       screenImage.src = frameUrl;
     } catch (error) {
       if ((error && error.name === "AbortError") || !screenViewOpen) {
+        if (timedOut && screenViewOpen && screenFetchController === controller) {
+          screenFrameTimer = setTimeout(loadScreenFrame, 400);
+        }
         return;
       }
       showScreenError("Не удалось получить экран. Проверь сервер, зависимости и основной дисплей.");
@@ -929,6 +980,8 @@
       if (screenViewOpen) {
         screenFrameTimer = setTimeout(loadScreenFrame, 1500);
       }
+    } finally {
+      clearTimeout(fetchTimeout);
     }
   }
 
@@ -1012,9 +1065,9 @@
     if (!point) return;
 
     event.preventDefault();
-    spawnScreenRipple(event.clientX, event.clientY);
     if (screenMouseFallback) {
       if (screenPointerId !== null) return;
+      spawnScreenRipple(event.clientX, event.clientY);
       screenPointerId = event.pointerId;
       screenPointerHeld = true;
       try {
@@ -1024,6 +1077,7 @@
       send({ t: "md", b: "left" });
       return;
     }
+    spawnScreenRipple(event.clientX, event.clientY);
     if (touchMoveRafId !== null) {
       cancelAnimationFrame(touchMoveRafId);
       flushTouchMoves();
@@ -1721,12 +1775,12 @@
         if (twoFingerMode === null) {
           const netPinch = Math.abs(curDist - twoStartDist);
           const netMove = Math.hypot(curCx - twoStartCx, curCy - twoStartCy);
-          if (netPinch > 14 && netPinch >= netMove) {
+          if (netPinch > 24 && netPinch > netMove * 1.35) {
             twoFingerMode = "pinch";
             pinchStepAccum = curDist - twoStartDist;
             pinchModeStarted = true;
             showBadge("Масштаб");
-          } else if (netMove > 10) {
+          } else if (netMove > 8) {
             twoFingerMode = "scroll";
             const netDx = Math.abs(curCx - twoStartCx);
             const netDy = Math.abs(curCy - twoStartCy);
@@ -1785,47 +1839,51 @@
         threeFingerDx += avgDx;
         threeFingerDy += avgDy;
 
-        if (Math.hypot(threeFingerDx, threeFingerDy) > 32) {
-          threeFingerFired = true;
-          haptic(18);
-          if (Math.abs(threeFingerDx) > Math.abs(threeFingerDy)) {
-            const action = settings.threeFingerAction || "windows";
-            if (action === "windows") {
-              if (threeFingerDx > 0) {
-                send({ t: "g", n: "alt_tab" });
-                showBadge("Окно →");
-              } else {
-                send({ t: "g", n: "alt_shift_tab" });
-                showBadge("← Окно");
-              }
-            } else if (action === "browser") {
-              if (threeFingerDx > 0) {
-                send({ t: "g", n: "forward" });
-                showBadge("Вперёд →");
-              } else {
-                send({ t: "g", n: "back" });
-                showBadge("← Назад");
-              }
-            } else if (threeFingerDx > 0) {
-              send({ t: "g", n: "desktop_next" });
-              showBadge("Рабочий стол →");
-            } else {
-              send({ t: "g", n: "desktop_prev" });
-              showBadge("← Рабочий стол");
-            }
-          } else if (threeFingerDy < 0) {
-            send({ t: "g", n: "task_view" });
-            showBadge("Все окна (Win+Tab)");
-          } else {
-            send({ t: "g", n: "show_desktop" });
-            showBadge("Свернуть окна (Win+D)");
-          }
+        if (Math.hypot(threeFingerDx, threeFingerDy) > 24) {
+          triggerThreeFingerSwipe();
         }
       }
     }
 
     syncPrevTouches(padTouches);
   }, { passive: false });
+
+  function triggerThreeFingerSwipe() {
+    threeFingerFired = true;
+    haptic(18);
+    if (Math.abs(threeFingerDx) > Math.abs(threeFingerDy)) {
+      const action = settings.threeFingerAction || "windows";
+      if (action === "windows") {
+        if (threeFingerDx > 0) {
+          send({ t: "g", n: "alt_tab" });
+          showBadge("Окно →");
+        } else {
+          send({ t: "g", n: "alt_shift_tab" });
+          showBadge("← Окно");
+        }
+      } else if (action === "browser") {
+        if (threeFingerDx > 0) {
+          send({ t: "g", n: "forward" });
+          showBadge("Вперёд →");
+        } else {
+          send({ t: "g", n: "back" });
+          showBadge("← Назад");
+        }
+      } else if (threeFingerDx > 0) {
+        send({ t: "g", n: "desktop_next" });
+        showBadge("Рабочий стол →");
+      } else {
+        send({ t: "g", n: "desktop_prev" });
+        showBadge("← Рабочий стол");
+      }
+    } else if (threeFingerDy < 0) {
+      send({ t: "g", n: "task_view" });
+      showBadge("Все окна (Win+Tab)");
+    } else {
+      send({ t: "g", n: "show_desktop" });
+      showBadge("Свернуть окна (Win+D)");
+    }
+  }
 
   pad.addEventListener("touchend", (e) => {
     e.preventDefault();
@@ -1838,6 +1896,15 @@
         prevTouches.clear();
       }
       return;
+    }
+
+    if (
+      maxFingers === 3 &&
+      !threeFingerFired &&
+      remaining < 3 &&
+      Math.hypot(threeFingerDx, threeFingerDy) >= 18
+    ) {
+      triggerThreeFingerSwipe();
     }
 
     if (remaining === 0) {
@@ -1925,13 +1992,17 @@
   // --- Keep phone screen awake while touchpad is open ---
   let wakeLock = null;
   async function requestWakeLock() {
-    if (!("wakeLock" in navigator)) return;
+    if (!("wakeLock" in navigator) || wakeLock !== null) return;
     try {
       wakeLock = await navigator.wakeLock.request("screen");
+      wakeLock.addEventListener("release", () => {
+        wakeLock = null;
+      }, { once: true });
     } catch (_) {}
   }
 
   function resetTouchState() {
+    if (stopActiveKeyRepeat) stopActiveKeyRepeat();
     cancelLongPress();
     closeZenMenu();
     longPressFired = false;
@@ -1976,7 +2047,6 @@
     pendingScrollDy = 0;
   }
 
-  let healthCheckTimer = null;
   function ensureConnected() {
     if (!ws || ws.readyState !== WebSocket.OPEN) {
       connect();
@@ -1998,15 +2068,32 @@
       resetTouchState();
       requestWakeLock();
       ensureConnected();
+      if (screenViewOpen) {
+        clearTimeout(screenFrameTimer);
+        loadScreenFrame();
+        if (!nativeTouchReady) {
+          requestNativeTouch();
+        }
+      }
     } else {
       resetTouchState();
     }
   });
   window.addEventListener("focus", ensureConnected);
+  window.addEventListener("blur", () => {
+    if (stopActiveKeyRepeat) stopActiveKeyRepeat();
+  });
   window.addEventListener("pageshow", () => {
     resetTouchState();
     requestWakeLock();
     ensureConnected();
+    if (screenViewOpen) {
+      clearTimeout(screenFrameTimer);
+      loadScreenFrame();
+      if (!nativeTouchReady) {
+        requestNativeTouch();
+      }
+    }
   });
   window.addEventListener("pagehide", resetTouchState);
 

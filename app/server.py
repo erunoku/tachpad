@@ -86,6 +86,7 @@ def create_app(
     ctrl = controller or WinInputController()
     application = FastAPI(title="Phone Touchpad", version="1.0.0")
     application.state.controller = ctrl
+    active_sockets: set[WebSocket] = set()
 
     application.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
@@ -130,6 +131,7 @@ def create_app(
     @application.websocket("/ws")
     async def websocket_endpoint(websocket: WebSocket) -> None:
         await websocket.accept()
+        active_sockets.add(websocket)
         try:
             while True:
                 raw = await websocket.receive_text()
@@ -149,7 +151,12 @@ def create_app(
         except WebSocketDisconnect:
             pass
         finally:
-            ctrl.release_all()
+            active_sockets.discard(websocket)
+            if not active_sockets:
+                try:
+                    ctrl.release_all()
+                except OSError:
+                    pass
 
     application.mount("/", StaticFiles(directory=str(STATIC_DIR), html=True), name="static_root")
     return application
