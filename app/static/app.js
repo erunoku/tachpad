@@ -85,9 +85,9 @@
   const VALID_CLICK_ZONES = new Set(["bottom", "full"]);
   const VALID_SCREEN_QUALITIES = new Set(["smooth", "balanced", "sharp"]);
   const SCREEN_QUALITY_PARAMS = {
-    smooth: { w: 1280, q: 70 },
-    balanced: { w: 1600, q: 78 },
-    sharp: { w: 1920, q: 86 },
+    smooth: { w: 1440, q: 82 },
+    balanced: { w: 1920, q: 88 },
+    sharp: { w: 2560, q: 93 },
   };
   const VALID_DEFAULT_KBDS = new Set(["ask", "site", "phone", "voice"]);
   const VOICE_LANGS = ["ru-RU", "en-US", "kk-KZ"];
@@ -105,7 +105,7 @@
     naturalScroll: true,
     vibrate: true,
     threeFingerAction: "windows",
-    screenQuality: "balanced",
+    screenQuality: "sharp",
     layout: "classic",
     theme: "dark",
     buttonsStyle: "cutout",
@@ -136,7 +136,7 @@
     const voiceLang = VOICE_LANGS.includes(settings.voiceLang) ? settings.voiceLang : "ru-RU";
     const showVoiceFab = Boolean(settings.showVoiceFab);
     const showMiddleBtn = Boolean(settings.showMiddleBtn);
-    const screenQuality = VALID_SCREEN_QUALITIES.has(settings.screenQuality) ? settings.screenQuality : "balanced";
+    const screenQuality = VALID_SCREEN_QUALITIES.has(settings.screenQuality) ? settings.screenQuality : "sharp";
     const usesInPadZones = buttonsStyle === "in-pad" || buttonsStyle === "in-pad-visible";
 
     settings.layout = layout;
@@ -250,7 +250,7 @@
       threeFingerSelect.value = settings.threeFingerAction || "windows";
     }
     if (screenQualitySelect) {
-      screenQualitySelect.value = VALID_SCREEN_QUALITIES.has(settings.screenQuality) ? settings.screenQuality : "balanced";
+      screenQualitySelect.value = VALID_SCREEN_QUALITIES.has(settings.screenQuality) ? settings.screenQuality : "sharp";
     }
     applyAppearance();
   }
@@ -1789,7 +1789,7 @@
     }, 4000);
 
     try {
-      const sq = SCREEN_QUALITY_PARAMS[settings.screenQuality] || SCREEN_QUALITY_PARAMS.balanced;
+      const sq = SCREEN_QUALITY_PARAMS[settings.screenQuality] || SCREEN_QUALITY_PARAMS.sharp;
       const response = await fetch(`./screen.jpg?ts=${Date.now()}&w=${sq.w}&q=${sq.q}`, {
         cache: "no-store",
         signal: controller.signal,
