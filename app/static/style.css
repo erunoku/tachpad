@@ -200,7 +200,7 @@ html, body {
   align-items: center;
   justify-content: center;
   padding: 24px;
-  color: var(--text);
+  color: #e6edf3;
   font-size: 14px;
   text-align: center;
   pointer-events: none;
@@ -213,7 +213,7 @@ html, body {
   padding: 5px 8px;
   border-radius: 8px;
   background: rgba(13, 17, 23, 0.75);
-  color: var(--text);
+  color: #e6edf3;
   font-size: 11px;
   pointer-events: none;
   transition: opacity 0.25s ease;
@@ -873,6 +873,11 @@ html, body {
     z-index: 1;
     padding: env(safe-area-inset-left, 8px) 10px env(safe-area-inset-right, 10px);
   }
+
+  body.manual-landscape .zen-controls {
+    top: 10px;
+    right: max(10px, env(safe-area-inset-top));
+  }
 }
 
 .hidden {
@@ -939,7 +944,7 @@ html, body {
   border-radius: 8px;
   border: 1px solid #303946;
   background: #212833;
-  color: var(--text);
+  color: #e6edf3;
   font-size: 14px;
   font-weight: 600;
   display: inline-flex;
@@ -957,7 +962,7 @@ html, body {
 
 .lk-key.space {
   flex: 4.2;
-  color: var(--muted);
+  color: #9ba3ae;
   font-size: 12px;
   letter-spacing: 0.04em;
 }

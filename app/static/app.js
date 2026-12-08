@@ -376,7 +376,9 @@
       e.preventDefault();
       if (activePointerId !== null) return;
       activePointerId = e.pointerId;
-      el.setPointerCapture(e.pointerId);
+      try {
+        el.setPointerCapture(e.pointerId);
+      } catch (_) {}
       el.classList.add("pressed");
       send({ t: "md", b: buttonName });
       haptic(10);
@@ -391,6 +393,7 @@
 
     el.addEventListener("pointerup", release);
     el.addEventListener("pointercancel", release);
+    el.addEventListener("lostpointercapture", release);
   }
 
   bindMouseButton(leftBtn, "left");
@@ -752,6 +755,7 @@
   let screenTouchInitTimer = null;
   let screenHintTimer = null;
   let nativeTouchReady = false;
+  let screenMouseFallback = false;
   const pendingTouchMoves = new Map();
   let touchMoveRafId = null;
 
@@ -947,10 +951,13 @@
     }
   }
 
-  let screenMouseFallback = false;
-
   screenView.addEventListener("pointerdown", (event) => {
-    if (!screenViewOpen || screenPointers.size >= 10 || event.button !== 0) return;
+    if (zenMenu && !zenMenu.classList.contains("hidden")) {
+      closeZenMenu();
+      event.preventDefault();
+      return;
+    }
+    if (!screenViewOpen || screenPointers.size >= 10 || (event.pointerType === "mouse" && event.button !== 0)) return;
     const point = getScreenPoint(event);
     if (!point) return;
 
@@ -960,7 +967,9 @@
       if (screenPointerId !== null) return;
       screenPointerId = event.pointerId;
       screenPointerHeld = true;
-      screenView.setPointerCapture(event.pointerId);
+      try {
+        screenView.setPointerCapture(event.pointerId);
+      } catch (_) {}
       send({ t: "ma", x: point.x, y: point.y });
       send({ t: "md", b: "left" });
       return;
@@ -970,10 +979,13 @@
       flushTouchMoves();
     }
     screenPointers.set(event.pointerId, point);
-    screenView.setPointerCapture(event.pointerId);
+    try {
+      screenView.setPointerCapture(event.pointerId);
+    } catch (_) {}
     send({ t: "td", id: event.pointerId, ...point });
     if (screenTouchHeartbeat === null) {
       screenTouchHeartbeat = setInterval(() => {
+        if (touchMoveRafId !== null || pendingTouchMoves.size > 0) return;
         const firstContact = screenPointers.entries().next().value;
         if (firstContact) {
           const [pointerId, currentPoint] = firstContact;
@@ -1039,9 +1051,11 @@
   function stopScreenViewer() {
     for (const [pointerId, point] of screenPointers) {
       send({ t: "tu", id: pointerId, ...point });
-      if (screenView.hasPointerCapture && screenView.hasPointerCapture(pointerId)) {
-        screenView.releasePointerCapture(pointerId);
-      }
+      try {
+        if (screenView.hasPointerCapture && screenView.hasPointerCapture(pointerId)) {
+          screenView.releasePointerCapture(pointerId);
+        }
+      } catch (_) {}
     }
     screenPointers.clear();
     clearInterval(screenTouchHeartbeat);
@@ -1298,6 +1312,8 @@
   let isDoubleTapDrag = false;
   let dragReleaseTimer = null;
   let isEdgeScroll = false;
+  let edgeScrolled = false;
+  let swallowPadGesture = false;
 
   function cancelDragReleaseTimer() {
     if (dragReleaseTimer !== null) {
@@ -1418,61 +1434,94 @@
 
   pad.addEventListener("touchstart", (e) => {
     e.preventDefault();
+    if (zenMenu && !zenMenu.classList.contains("hidden")) {
+      closeZenMenu();
+      swallowPadGesture = true;
+      prevTouches.clear();
+      return;
+    }
+    if (swallowPadGesture) {
+      return;
+    }
     stopScrollMomentum();
     const padTouches = e.targetTouches;
     const count = padTouches.length;
 
-    if (count === 1 && prevTouches.size === 0) {
+    if (prevTouches.size === 0) {
       const now = performance.now();
       cancelLongPress();
       longPressFired = false;
       gestureStartTime = now;
       lastMoveTime = now;
-      maxFingers = 1;
+      maxFingers = count;
       totalMove = 0;
       cursorMoved = false;
+      edgeScrolled = false;
       twoFingerMode = null;
       twoScrollAxis = null;
       threeFingerDx = 0;
       threeFingerDy = 0;
       threeFingerFired = false;
-      lastTapClientX = padTouches[0].clientX;
-      lastTapClientY = padTouches[0].clientY;
+      pendingDoubleTap = false;
+      isEdgeScroll = false;
 
-      const rect = pad.getBoundingClientRect();
-      isEdgeScroll = isManualLandscapeActive()
-        ? padTouches[0].clientY >= rect.bottom - 16
-        : padTouches[0].clientX >= rect.right - 16;
+      if (count === 1) {
+        lastTapClientX = padTouches[0].clientX;
+        lastTapClientY = padTouches[0].clientY;
+        const rect = pad.getBoundingClientRect();
+        isEdgeScroll = isManualLandscapeActive()
+          ? padTouches[0].clientY >= rect.bottom - 16
+          : padTouches[0].clientX >= rect.right - 16;
 
-      if (cancelDragReleaseTimer()) {
-        // Resumed dragging within 320ms after lifting finger at edge of pad
-        isDoubleTapDrag = true;
-        pendingDoubleTap = false;
-        isEdgeScroll = false;
-        cursorMoved = true;
-      } else if (
-        !isEdgeScroll &&
-        now - lastTapTime < 380 &&
-        !dragLocked &&
-        !(isSplitTapMode() && isTapOnRightHalf(padTouches[0].clientX, padTouches[0].clientY))
-      ) {
-        // Wait for movement (>6px) before holding left button, so fast double-tap stays a clean double-click
-        pendingDoubleTap = true;
+        if (cancelDragReleaseTimer()) {
+          // Resumed dragging within 320ms after lifting finger at edge of pad
+          isDoubleTapDrag = true;
+          isEdgeScroll = false;
+          cursorMoved = true;
+        } else if (
+          !isEdgeScroll &&
+          now - lastTapTime < 380 &&
+          !dragLocked &&
+          !(isSplitTapMode() && isTapOnRightHalf(padTouches[0].clientX, padTouches[0].clientY))
+        ) {
+          // Wait for movement (>6px) before holding left button, so fast double-tap stays a clean double-click
+          pendingDoubleTap = true;
+        }
+
+        if (!isEdgeScroll && !isDoubleTapDrag && !pendingDoubleTap && !dragLocked) {
+          longPressTimer = setTimeout(() => {
+            longPressTimer = null;
+            if (!cursorMoved && totalMove < 4 && maxFingers === 1 && prevTouches.size === 1) {
+              longPressFired = true;
+              send({ t: "c", b: "right", d: false });
+              haptic(18);
+              showBadge("ПКМ");
+              spawnPadRipple(lastTapClientX, lastTapClientY);
+            }
+          }, 550);
+        }
       } else {
-        pendingDoubleTap = false;
-      }
+        let sumCx = 0;
+        let sumCy = 0;
+        for (let i = 0; i < count; i++) {
+          sumCx += padTouches[i].clientX;
+          sumCy += padTouches[i].clientY;
+        }
+        lastTapClientX = sumCx / count;
+        lastTapClientY = sumCy / count;
 
-      if (!isEdgeScroll && !isDoubleTapDrag && !pendingDoubleTap && !dragLocked) {
-        longPressTimer = setTimeout(() => {
-          longPressTimer = null;
-          if (!cursorMoved && totalMove < 4 && maxFingers === 1 && prevTouches.size === 1) {
-            longPressFired = true;
-            send({ t: "c", b: "right", d: false });
-            haptic(18);
-            showBadge("ПКМ");
-            spawnPadRipple(lastTapClientX, lastTapClientY);
-          }
-        }, 550);
+        if (cancelDragReleaseTimer() || isDoubleTapDrag) {
+          isDoubleTapDrag = false;
+          send({ t: "mu", b: "left" });
+        }
+        if (count === 2) {
+          pinchStepAccum = 0;
+          const c0 = getPadCoords(padTouches[0]);
+          const c1 = getPadCoords(padTouches[1]);
+          twoStartCx = (c0.x + c1.x) / 2;
+          twoStartCy = (c0.y + c1.y) / 2;
+          twoStartDist = Math.hypot(c0.x - c1.x, c0.y - c1.y);
+        }
       }
     } else {
       cancelLongPress();
@@ -1506,6 +1555,9 @@
 
   pad.addEventListener("touchmove", (e) => {
     e.preventDefault();
+    if (swallowPadGesture) {
+      return;
+    }
     const padTouches = e.targetTouches;
     const count = padTouches.length;
 
@@ -1538,9 +1590,12 @@
           const dir = settings.naturalScroll ? 1 : -1;
           const sdy = rawDy * settings.scrollSpeed * 10.0 * dir;
           if (Math.abs(sdy) > 0.2) {
+            if (totalMove >= 4) {
+              edgeScrolled = true;
+            }
             queueScroll(0, sdy);
           }
-        } else if (cursorMoved || isDoubleTapDrag || totalMove >= 3.5) {
+        } else if (cursorMoved || isDoubleTapDrag || totalMove >= 4.5) {
           cursorMoved = true;
           const velocity = dist / dt;
           let gain = 1;
@@ -1695,6 +1750,14 @@
     const padTouches = e.targetTouches;
     const remaining = padTouches.length;
 
+    if (swallowPadGesture) {
+      if (remaining === 0) {
+        swallowPadGesture = false;
+        prevTouches.clear();
+      }
+      return;
+    }
+
     if (remaining === 0) {
       const now = performance.now();
       const duration = now - gestureStartTime;
@@ -1709,10 +1772,12 @@
           send({ t: "mu", b: "left" });
         }, 320);
       } else if (
+        !edgeScrolled &&
         !longPressFired &&
         !threeFingerFired &&
         duration < 300 &&
-        totalMove < (maxFingers === 2 ? 28 : 20)
+        totalMove < (maxFingers === 1 ? 10 : maxFingers === 2 ? 28 : 24) &&
+        (maxFingers !== 1 || !cursorMoved || totalMove < 10)
       ) {
         if (maxFingers === 1) {
           if (!dragLocked) {
@@ -1721,13 +1786,15 @@
               lastTapTime = 0;
               haptic(14);
               showBadge("ПКМ");
-              flashSplitHalf("right");
+              if (settings.layout === "split") {
+                flashSplitHalf("right");
+              }
               spawnPadRipple(lastTapClientX, lastTapClientY);
             } else {
               send({ t: "c", b: "left", d: false });
               lastTapTime = pendingDoubleTap ? 0 : now;
               haptic(10);
-              if (isSplitTapMode()) {
+              if (settings.layout === "split") {
                 flashSplitHalf("left");
               }
               spawnPadRipple(lastTapClientX, lastTapClientY);
@@ -1752,6 +1819,7 @@
         startScrollMomentum();
       }
       isEdgeScroll = false;
+      edgeScrolled = false;
       longPressFired = false;
     }
 
@@ -1762,6 +1830,8 @@
     e.preventDefault();
     cancelLongPress();
     longPressFired = false;
+    edgeScrolled = false;
+    swallowPadGesture = false;
     stopScrollMomentum();
     if (cancelDragReleaseTimer() || isDoubleTapDrag) {
       isDoubleTapDrag = false;
@@ -1781,13 +1851,35 @@
 
   function resetTouchState() {
     cancelLongPress();
+    closeZenMenu();
     longPressFired = false;
+    edgeScrolled = false;
+    swallowPadGesture = false;
     stopScrollMomentum();
     cancelDragReleaseTimer();
     if (isDoubleTapDrag) {
       isDoubleTapDrag = false;
       send({ t: "mu", b: "left" });
     }
+    if (screenPointerId !== null) {
+      releaseScreenPointer(screenPointerId);
+    }
+    if (touchMoveRafId !== null) {
+      cancelAnimationFrame(touchMoveRafId);
+      touchMoveRafId = null;
+    }
+    pendingTouchMoves.clear();
+    for (const [pointerId, point] of screenPointers) {
+      send({ t: "tu", id: pointerId, ...point });
+      try {
+        if (screenView.hasPointerCapture && screenView.hasPointerCapture(pointerId)) {
+          screenView.releasePointerCapture(pointerId);
+        }
+      } catch (_) {}
+    }
+    screenPointers.clear();
+    clearInterval(screenTouchHeartbeat);
+    screenTouchHeartbeat = null;
     pendingDoubleTap = false;
     cursorMoved = false;
     twoFingerMode = null;
