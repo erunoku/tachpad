@@ -315,11 +315,12 @@ class WinInputController:
             events.append(_mouse_input(down_flag))
             events.append(_mouse_input(up_flag))
         self._send_input(events)
+        self._pressed_buttons.discard(button)
 
     def mouse_down(self, button: str = "left") -> None:
         """Press and hold a mouse button."""
         flags = _BUTTON_FLAGS.get(button)
-        if not flags:
+        if not flags or button in self._pressed_buttons:
             return
         self._pressed_buttons.add(button)
         self._send_input([_mouse_input(flags[0])])
@@ -327,7 +328,7 @@ class WinInputController:
     def mouse_up(self, button: str = "left") -> None:
         """Release a held mouse button."""
         flags = _BUTTON_FLAGS.get(button)
-        if not flags:
+        if not flags or button not in self._pressed_buttons:
             return
         self._pressed_buttons.discard(button)
         self._send_input([_mouse_input(flags[1])])
