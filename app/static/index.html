@@ -10,7 +10,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
   <link rel="apple-touch-icon" href="./icon-192.png">
-  <link rel="stylesheet" href="./style.css?v=42">
+  <link rel="stylesheet" href="./style.css?v=43">
 </head>
 <body>
   <div class="app">
@@ -194,6 +194,23 @@
         </div>
 
         <label class="setting-item">
+          <span>Зона ПКМ (без кнопок / весь экран)</span>
+          <select id="clickZoneSelect" class="setting-select">
+            <option value="bottom">Нижний угол (как на ноутбуке)</option>
+            <option value="full">Правая половина целиком</option>
+            <option value="off">Выкл (только 2 пальца / удержание)</option>
+          </select>
+        </label>
+
+        <label class="setting-item" id="bottomZoneItem">
+          <div class="setting-row">
+            <span>Высота нижней зоны кнопок</span>
+            <strong id="bottomZoneVal">28%</strong>
+          </div>
+          <input type="range" id="bottomZoneRange" min="15" max="50" step="1" value="28">
+        </label>
+
+        <label class="setting-item">
           <div class="setting-row">
             <span>Чувствительность</span>
             <strong id="sensVal">1.6</strong>
@@ -238,6 +255,6 @@
     </div>
   </div>
 
-  <script src="./app.js?v=42"></script>
+  <script src="./app.js?v=43"></script>
 </body>
 </html>

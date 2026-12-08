@@ -45,9 +45,14 @@
   const naturalScrollToggle = document.getElementById("naturalScrollToggle");
   const vibrateToggle = document.getElementById("vibrateToggle");
   const threeFingerSelect = document.getElementById("threeFingerSelect");
+  const clickZoneSelect = document.getElementById("clickZoneSelect");
+  const bottomZoneItem = document.getElementById("bottomZoneItem");
+  const bottomZoneRange = document.getElementById("bottomZoneRange");
+  const bottomZoneVal = document.getElementById("bottomZoneVal");
 
   const STORAGE_KEY = "phone_touchpad_settings_v1";
   const VALID_LAYOUTS = new Set(["classic", "clean", "zen", "split", "pro", "top-buttons"]);
+  const VALID_CLICK_ZONES = new Set(["bottom", "full", "off"]);
   const THEME_COLORS = {
     dark: "#0d1117",
     amoled: "#000000",
@@ -63,6 +68,8 @@
     threeFingerAction: "windows",
     layout: "classic",
     theme: "dark",
+    clickZoneMode: "bottom",
+    bottomZoneHeight: 28,
   };
 
   function applyAppearance() {
@@ -70,12 +77,35 @@
     const theme = Object.prototype.hasOwnProperty.call(THEME_COLORS, settings.theme)
       ? settings.theme
       : "dark";
+    const clickZoneMode = VALID_CLICK_ZONES.has(settings.clickZoneMode)
+      ? settings.clickZoneMode
+      : "bottom";
+    const rawZoneHeight = Number(settings.bottomZoneHeight);
+    const bottomZoneHeight = Number.isFinite(rawZoneHeight)
+      ? Math.min(50, Math.max(15, Math.round(rawZoneHeight)))
+      : 28;
     settings.layout = layout;
     settings.theme = theme;
+    settings.clickZoneMode = clickZoneMode;
+    settings.bottomZoneHeight = bottomZoneHeight;
     document.body.dataset.layout = layout;
     document.body.dataset.theme = theme;
+    document.body.dataset.clickZone = clickZoneMode;
+    document.body.style.setProperty("--click-zone-height", `${bottomZoneHeight}%`);
     if (themeColorMeta) {
       themeColorMeta.setAttribute("content", THEME_COLORS[theme]);
+    }
+    if (clickZoneSelect) {
+      clickZoneSelect.value = clickZoneMode;
+    }
+    if (bottomZoneRange) {
+      bottomZoneRange.value = String(bottomZoneHeight);
+    }
+    if (bottomZoneVal) {
+      bottomZoneVal.textContent = `${bottomZoneHeight}%`;
+    }
+    if (bottomZoneItem) {
+      bottomZoneItem.classList.toggle("hidden", clickZoneMode !== "bottom");
     }
     if (layoutGrid) {
       layoutGrid.querySelectorAll("[data-layout]").forEach((btn) => {
@@ -150,6 +180,22 @@
     });
   }
 
+  if (clickZoneSelect) {
+    clickZoneSelect.addEventListener("change", () => {
+      settings.clickZoneMode = clickZoneSelect.value;
+      applyAppearance();
+      saveSettings();
+    });
+  }
+
+  if (bottomZoneRange) {
+    bottomZoneRange.addEventListener("input", () => {
+      settings.bottomZoneHeight = parseInt(bottomZoneRange.value, 10);
+      applyAppearance();
+      saveSettings();
+    });
+  }
+
   if (layoutGrid) {
     layoutGrid.addEventListener("click", (e) => {
       const btn = e.target.closest("[data-layout]");
@@ -159,7 +205,11 @@
       saveSettings();
       haptic(10);
       if (settings.layout === "split") {
-        showBadge("Тап слева: ЛКМ • справа: ПКМ");
+        showBadge(
+          settings.clickZoneMode === "bottom"
+            ? "Снизу: ЛКМ | ПКМ • сверху обычный тачпад"
+            : "Тап слева: ЛКМ • справа: ПКМ"
+        );
       } else if (settings.layout === "zen") {
         showBadge("Весь экран: меню ⚙ в углу");
       }
@@ -1382,16 +1432,48 @@
     }
   }
 
-  function isSplitTapMode() {
-    return settings.layout === "split" || settings.layout === "zen";
+  function isButtonlessLayout() {
+    return settings.layout === "clean" || settings.layout === "split" || settings.layout === "zen";
   }
 
-  function isTapOnRightHalf(clientX, clientY) {
+  function getPadRelativePoint(clientX, clientY) {
     const rect = pad.getBoundingClientRect();
+    let x = clientX - rect.left;
+    let y = clientY - rect.top;
+    let w = rect.width;
+    let h = rect.height;
     if (isManualLandscapeActive()) {
-      return (clientY - rect.top) >= rect.height / 2;
+      x = clientY - rect.top;
+      y = rect.right - clientX;
+      w = rect.height;
+      h = rect.width;
     }
-    return (clientX - rect.left) >= rect.width / 2;
+    return {
+      rx: w > 0 ? x / w : 0,
+      ry: h > 0 ? y / h : 0,
+    };
+  }
+
+  function isTapInRightClickZone(clientX, clientY) {
+    if (!isButtonlessLayout()) return false;
+    const mode = settings.clickZoneMode || "bottom";
+    if (mode === "off") return false;
+    const { rx, ry } = getPadRelativePoint(clientX, clientY);
+    if (rx < 0.5) return false;
+    if (mode === "full") return true;
+    const zoneFrac = Math.min(0.5, Math.max(0.15, Number(settings.bottomZoneHeight || 28) / 100));
+    return ry >= 1 - zoneFrac;
+  }
+
+  function isTapInLeftClickZone(clientX, clientY) {
+    if (!isButtonlessLayout()) return false;
+    const mode = settings.clickZoneMode || "bottom";
+    if (mode === "off") return false;
+    const { rx, ry } = getPadRelativePoint(clientX, clientY);
+    if (rx >= 0.5) return false;
+    if (mode === "full") return true;
+    const zoneFrac = Math.min(0.5, Math.max(0.15, Number(settings.bottomZoneHeight || 28) / 100));
+    return ry >= 1 - zoneFrac;
   }
 
   function flashSplitHalf(side) {
@@ -1482,7 +1564,7 @@
           !isEdgeScroll &&
           now - lastTapTime < 380 &&
           !dragLocked &&
-          !(isSplitTapMode() && isTapOnRightHalf(padTouches[0].clientX, padTouches[0].clientY))
+          !isTapInRightClickZone(padTouches[0].clientX, padTouches[0].clientY)
         ) {
           // Wait for movement (>6px) before holding left button, so fast double-tap stays a clean double-click
           pendingDoubleTap = true;
@@ -1781,7 +1863,7 @@
       ) {
         if (maxFingers === 1) {
           if (!dragLocked) {
-            if (isSplitTapMode() && isTapOnRightHalf(lastTapClientX, lastTapClientY)) {
+            if (isTapInRightClickZone(lastTapClientX, lastTapClientY)) {
               send({ t: "c", b: "right", d: false });
               lastTapTime = 0;
               haptic(14);
@@ -1794,7 +1876,7 @@
               send({ t: "c", b: "left", d: false });
               lastTapTime = pendingDoubleTap ? 0 : now;
               haptic(10);
-              if (settings.layout === "split") {
+              if (settings.layout === "split" && isTapInLeftClickZone(lastTapClientX, lastTapClientY)) {
                 flashSplitHalf("left");
               }
               spawnPadRipple(lastTapClientX, lastTapClientY);

@@ -1025,18 +1025,22 @@ body[data-layout="zen"]:not(.mode-keyboard) .zen-controls {
   display: flex;
 }
 
-body[data-layout="zen"] .pad-split-divider,
-body[data-layout="zen"] .pad-split-label {
-  display: none;
-}
-
 body[data-layout="split"]:not(.mode-keyboard) .buttons-row {
   display: none;
 }
 
-body[data-layout="split"]:not(.mode-keyboard):not(.mode-screen) .pad-split-overlay,
-body[data-layout="zen"]:not(.mode-keyboard):not(.mode-screen) .pad-split-overlay {
+body[data-layout="split"]:not([data-click-zone="off"]):not(.mode-keyboard):not(.mode-screen) .pad-split-overlay {
   display: flex;
+}
+
+body[data-click-zone="bottom"] .pad-split-overlay {
+  top: auto;
+  height: var(--click-zone-height, 28%);
+  border-top: 1px solid rgba(125, 133, 144, 0.14);
+}
+
+body[data-click-zone="bottom"] .pad-split-divider {
+  margin: 10px 0;
 }
 
 body[data-layout="pro"]:not(.mode-keyboard) .quick-bar {
