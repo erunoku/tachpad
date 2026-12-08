@@ -60,17 +60,26 @@ html, body {
   flex-shrink: 0;
 }
 
+body.mode-keyboard .text-bar,
+body.mode-phone-kbd .text-bar {
+  padding-right: 68px;
+}
+
+body.mode-keyboard .text-bar-btn.enter-btn {
+  display: none;
+}
+
 .typed-preview {
   flex: 1;
   min-width: 0;
-  height: 36px;
+  height: 42px;
   padding: 0 12px;
   border-radius: 10px;
   background: var(--surface);
   border: 1px solid var(--border);
   color: var(--text);
-  font-size: 14px;
-  line-height: 34px;
+  font-size: 15px;
+  line-height: 40px;
   direction: ltr;
   text-align: left;
   outline: none;
@@ -87,19 +96,13 @@ html, body {
   cursor: default;
 }
 
-body.mode-keyboard .typed-preview {
-  pointer-events: none;
-  user-select: none;
-  -webkit-user-select: none;
-}
-
 .typed-preview::placeholder {
   color: var(--muted);
   opacity: 0.7;
 }
 
 .text-bar-btn {
-  height: 36px;
+  height: 42px;
   min-width: 34px;
   padding: 0 8px;
   border-radius: 10px;
@@ -1168,13 +1171,12 @@ body[data-buttons-style="cutout"]:not(.mode-keyboard):not(.mode-phone-kbd) .butt
   display: grid;
 }
 
-body:not(.mode-keyboard):not(.mode-phone-kbd) .topbar {
+.topbar {
   display: none;
 }
 
-body:not(.mode-keyboard):not(.mode-phone-kbd) .zen-controls {
+.zen-controls {
   display: flex;
-}
 
 body[data-layout="zen"]:not(.mode-keyboard):not(.mode-phone-kbd) .app {
   padding: 0;
