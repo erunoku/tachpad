@@ -10,7 +10,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
   <link rel="apple-touch-icon" href="./icon-192.png">
-  <link rel="stylesheet" href="./style.css?v=53">
+  <link rel="stylesheet" href="./style.css?v=54">
 </head>
 <body>
   <div class="app">
@@ -271,6 +271,15 @@
         </label>
 
         <label class="setting-item">
+          <span>Плавность экрана (FPS / чёткость)</span>
+          <select id="screenQualitySelect" class="setting-select">
+            <option value="smooth">Максимум плавности (высокий FPS)</option>
+            <option value="balanced">Баланс (рекомендуется)</option>
+            <option value="sharp">Максимум чёткости (1920px)</option>
+          </select>
+        </label>
+
+        <label class="setting-item">
           <span>Клавиатура по умолчанию</span>
           <select id="defaultKbdSelect" class="setting-select">
             <option value="ask">Спрашивать (окно выбора)</option>
@@ -360,6 +369,6 @@
     </div>
   </div>
 
-  <script src="./app.js?v=53"></script>
+  <script src="./app.js?v=54"></script>
 </body>
 </html>

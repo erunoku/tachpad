@@ -111,8 +111,14 @@ def create_app(
         return {"status": "ok"}
 
     @application.get("/screen.jpg", include_in_schema=False)
-    async def screen_frame(monitor: int | None = None) -> Response:
-        if monitor is not None:
+    async def screen_frame(
+        monitor: int | None = None,
+        w: int | None = None,
+        q: int | None = None,
+    ) -> Response:
+        if screen_capture_fn is capture_screen_frame:
+            frame = await run_in_threadpool(capture_screen_frame, monitor, w, q)
+        elif monitor is not None:
             frame = await run_in_threadpool(screen_capture_fn, monitor)
         else:
             frame = await run_in_threadpool(screen_capture_fn)

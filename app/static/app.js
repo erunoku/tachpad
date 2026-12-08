@@ -56,6 +56,7 @@
   const naturalScrollToggle = document.getElementById("naturalScrollToggle");
   const vibrateToggle = document.getElementById("vibrateToggle");
   const threeFingerSelect = document.getElementById("threeFingerSelect");
+  const screenQualitySelect = document.getElementById("screenQualitySelect");
   const buttonsStyleSelect = document.getElementById("buttonsStyleSelect");
   const showMiddleBtnRow = document.getElementById("showMiddleBtnRow");
   const showMiddleBtnToggle = document.getElementById("showMiddleBtnToggle");
@@ -82,6 +83,12 @@
   const VALID_LAYOUTS = new Set(["zen", "classic", "top-buttons"]);
   const VALID_BUTTON_STYLES = new Set(["cutout", "in-pad", "in-pad-visible", "off"]);
   const VALID_CLICK_ZONES = new Set(["bottom", "full"]);
+  const VALID_SCREEN_QUALITIES = new Set(["smooth", "balanced", "sharp"]);
+  const SCREEN_QUALITY_PARAMS = {
+    smooth: { w: 1280, q: 70 },
+    balanced: { w: 1600, q: 78 },
+    sharp: { w: 1920, q: 86 },
+  };
   const VALID_DEFAULT_KBDS = new Set(["ask", "site", "phone", "voice"]);
   const VOICE_LANGS = ["ru-RU", "en-US", "kk-KZ"];
   const VOICE_LANG_LABELS = { "ru-RU": "RU", "en-US": "EN", "kk-KZ": "KZ" };
@@ -98,6 +105,7 @@
     naturalScroll: true,
     vibrate: true,
     threeFingerAction: "windows",
+    screenQuality: "balanced",
     layout: "classic",
     theme: "dark",
     buttonsStyle: "cutout",
@@ -128,12 +136,14 @@
     const voiceLang = VOICE_LANGS.includes(settings.voiceLang) ? settings.voiceLang : "ru-RU";
     const showVoiceFab = Boolean(settings.showVoiceFab);
     const showMiddleBtn = Boolean(settings.showMiddleBtn);
+    const screenQuality = VALID_SCREEN_QUALITIES.has(settings.screenQuality) ? settings.screenQuality : "balanced";
     const usesInPadZones = buttonsStyle === "in-pad" || buttonsStyle === "in-pad-visible";
 
     settings.layout = layout;
     settings.theme = theme;
     settings.buttonsStyle = buttonsStyle;
     settings.showMiddleBtn = showMiddleBtn;
+    settings.screenQuality = screenQuality;
     settings.clickZoneMode = clickZoneMode;
     settings.bottomZoneHeight = bottomZoneHeight;
     settings.defaultKbd = defaultKbd;
@@ -239,6 +249,9 @@
     if (threeFingerSelect) {
       threeFingerSelect.value = settings.threeFingerAction || "windows";
     }
+    if (screenQualitySelect) {
+      screenQualitySelect.value = VALID_SCREEN_QUALITIES.has(settings.screenQuality) ? settings.screenQuality : "balanced";
+    }
     applyAppearance();
   }
 
@@ -280,6 +293,13 @@
   if (threeFingerSelect) {
     threeFingerSelect.addEventListener("change", () => {
       settings.threeFingerAction = threeFingerSelect.value;
+      saveSettings();
+    });
+  }
+
+  if (screenQualitySelect) {
+    screenQualitySelect.addEventListener("change", () => {
+      settings.screenQuality = screenQualitySelect.value;
       saveSettings();
     });
   }
@@ -1769,7 +1789,8 @@
     }, 4000);
 
     try {
-      const response = await fetch(`./screen.jpg?ts=${Date.now()}`, {
+      const sq = SCREEN_QUALITY_PARAMS[settings.screenQuality] || SCREEN_QUALITY_PARAMS.balanced;
+      const response = await fetch(`./screen.jpg?ts=${Date.now()}&w=${sq.w}&q=${sq.q}`, {
         cache: "no-store",
         signal: controller.signal,
       });
@@ -1802,7 +1823,7 @@
         screenMessage.classList.add("hidden");
         screenImage.classList.remove("hidden");
         if (screenViewOpen) {
-          screenFrameTimer = setTimeout(loadScreenFrame, 40);
+          screenFrameTimer = setTimeout(loadScreenFrame, 0);
         }
       };
       screenImage.onerror = () => {
@@ -2516,9 +2537,9 @@
     }
     function step() {
       momentumRafId = null;
-      scrollVelX *= 0.9;
-      scrollVelY *= 0.9;
-      if (Math.hypot(scrollVelX, scrollVelY) < 1.5) {
+      scrollVelX *= 0.92;
+      scrollVelY *= 0.92;
+      if (Math.hypot(scrollVelX, scrollVelY) < 1.2) {
         stopScrollMomentum();
         return;
       }
