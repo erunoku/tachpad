@@ -87,6 +87,12 @@ html, body {
   cursor: default;
 }
 
+body.mode-keyboard .typed-preview {
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
 .typed-preview::placeholder {
   color: var(--muted);
   opacity: 0.7;
@@ -620,6 +626,93 @@ html, body {
   gap: 2px;
 }
 
+/* Floating Voice Assistant FAB & Sheet */
+.voice-assist-fab {
+  position: absolute;
+  bottom: 16px;
+  left: 14px;
+  z-index: 25;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: rgba(22, 27, 34, 0.85);
+  backdrop-filter: blur(8px);
+  color: var(--text);
+  font-size: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+body[data-buttons-style="cutout"] .voice-assist-fab {
+  bottom: 80px;
+}
+
+body.mode-keyboard .voice-assist-fab,
+body.mode-phone-kbd .voice-assist-fab,
+body.mode-screen .voice-assist-fab {
+  display: none !important;
+}
+
+.voice-panel-modal {
+  max-width: 420px;
+}
+
+.voice-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.voice-panel-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.voice-big-mic {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  height: 64px;
+  padding: 0 18px;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.voice-big-mic-icon {
+  font-size: 24px;
+}
+
+.voice-big-mic.recording {
+  background: var(--err);
+  border-color: var(--err);
+  color: #fff;
+  animation: voicePulse 1.2s ease-in-out infinite;
+}
+
+.voice-transcript-input {
+  width: 100%;
+}
+
+.voice-quick-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 8px;
+}
+
 .layout-card {
   display: flex;
   flex-direction: column;
@@ -1087,10 +1180,20 @@ html, body {
   box-shadow: 0 1px 0 rgba(0, 0, 0, 0.55);
 }
 
-/* Touchpad Layout Presets (never hide topbar while any keyboard view is active) */
+/* Touchpad Layout & Button Style Presets */
 body.mode-phone-kbd .buttons-row,
 body.mode-phone-kbd .quick-bar {
   display: none !important;
+}
+
+body[data-buttons-style="in-pad"]:not(.mode-keyboard):not(.mode-phone-kbd) .buttons-row,
+body[data-buttons-style="in-pad-visible"]:not(.mode-keyboard):not(.mode-phone-kbd) .buttons-row,
+body[data-buttons-style="off"]:not(.mode-keyboard):not(.mode-phone-kbd) .buttons-row {
+  display: none;
+}
+
+body[data-buttons-style="cutout"]:not(.mode-keyboard):not(.mode-phone-kbd) .buttons-row {
+  display: grid;
 }
 
 body[data-layout="zen"]:not(.mode-keyboard):not(.mode-phone-kbd) .app {
@@ -1098,8 +1201,12 @@ body[data-layout="zen"]:not(.mode-keyboard):not(.mode-phone-kbd) .app {
   gap: 0;
 }
 
-body[data-layout="zen"]:not(.mode-keyboard):not(.mode-phone-kbd) .topbar,
-body[data-layout="zen"]:not(.mode-keyboard):not(.mode-phone-kbd) .buttons-row {
+body[data-layout="zen"][data-buttons-style="cutout"]:not(.mode-keyboard):not(.mode-phone-kbd) .app {
+  padding: 0 0 env(safe-area-inset-bottom, 4px);
+  gap: 6px;
+}
+
+body[data-layout="zen"]:not(.mode-keyboard):not(.mode-phone-kbd) .topbar {
   display: none;
 }
 
@@ -1113,7 +1220,7 @@ body[data-layout="zen"]:not(.mode-keyboard):not(.mode-phone-kbd) .zen-controls {
   display: flex;
 }
 
-body[data-layout="zen"][data-show-split="true"]:not([data-click-zone="off"]):not(.mode-keyboard):not(.mode-phone-kbd):not(.mode-screen) .pad-split-overlay {
+body[data-buttons-style="in-pad-visible"]:not(.mode-keyboard):not(.mode-phone-kbd):not(.mode-screen) .pad-split-overlay {
   display: flex;
 }
 

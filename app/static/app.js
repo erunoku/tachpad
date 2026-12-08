@@ -55,16 +55,33 @@
   const naturalScrollToggle = document.getElementById("naturalScrollToggle");
   const vibrateToggle = document.getElementById("vibrateToggle");
   const threeFingerSelect = document.getElementById("threeFingerSelect");
+  const buttonsStyleSelect = document.getElementById("buttonsStyleSelect");
+  const clickZoneRow = document.getElementById("clickZoneRow");
   const clickZoneSelect = document.getElementById("clickZoneSelect");
   const bottomZoneItem = document.getElementById("bottomZoneItem");
   const bottomZoneRange = document.getElementById("bottomZoneRange");
   const bottomZoneVal = document.getElementById("bottomZoneVal");
-  const splitOverlayToggleRow = document.getElementById("splitOverlayToggleRow");
-  const showSplitOverlayToggle = document.getElementById("showSplitOverlayToggle");
+  const defaultKbdSelect = document.getElementById("defaultKbdSelect");
+  const voiceLangSelect = document.getElementById("voiceLangSelect");
+  const showVoiceFabToggle = document.getElementById("showVoiceFabToggle");
+  const voiceAssistFab = document.getElementById("voiceAssistFab");
+  const voicePanel = document.getElementById("voicePanel");
+  const voiceLangCycleBtn = document.getElementById("voiceLangCycleBtn");
+  const closeVoicePanelBtn = document.getElementById("closeVoicePanelBtn");
+  const voiceBigMicBtn = document.getElementById("voiceBigMicBtn");
+  const voiceStatusLabel = document.getElementById("voiceStatusLabel");
+  const voiceTranscriptInput = document.getElementById("voiceTranscriptInput");
+  const voiceBackspaceBtn = document.getElementById("voiceBackspaceBtn");
+  const voiceEnterBtn = document.getElementById("voiceEnterBtn");
+  const voiceClearBtn = document.getElementById("voiceClearBtn");
 
   const STORAGE_KEY = "phone_touchpad_settings_v1";
   const VALID_LAYOUTS = new Set(["zen", "classic", "pro", "top-buttons"]);
-  const VALID_CLICK_ZONES = new Set(["bottom", "full", "off"]);
+  const VALID_BUTTON_STYLES = new Set(["cutout", "in-pad", "in-pad-visible", "off"]);
+  const VALID_CLICK_ZONES = new Set(["bottom", "full"]);
+  const VALID_DEFAULT_KBDS = new Set(["ask", "site", "phone", "voice"]);
+  const VOICE_LANGS = ["ru-RU", "en-US", "kk-KZ"];
+  const VOICE_LANG_LABELS = { "ru-RU": "RU", "en-US": "EN", "kk-KZ": "KZ" };
   const THEME_COLORS = {
     dark: "#0d1117",
     amoled: "#000000",
@@ -80,9 +97,12 @@
     threeFingerAction: "windows",
     layout: "classic",
     theme: "dark",
+    buttonsStyle: "cutout",
     clickZoneMode: "bottom",
     bottomZoneHeight: 28,
-    showSplitOverlay: false,
+    defaultKbd: "ask",
+    voiceLang: "ru-RU",
+    showVoiceFab: false,
   };
 
   function applyAppearance() {
@@ -90,6 +110,9 @@
     const theme = Object.prototype.hasOwnProperty.call(THEME_COLORS, settings.theme)
       ? settings.theme
       : "dark";
+    const buttonsStyle = VALID_BUTTON_STYLES.has(settings.buttonsStyle)
+      ? settings.buttonsStyle
+      : (layout === "zen" ? "in-pad" : "cutout");
     const clickZoneMode = VALID_CLICK_ZONES.has(settings.clickZoneMode)
       ? settings.clickZoneMode
       : "bottom";
@@ -97,22 +120,38 @@
     const bottomZoneHeight = Number.isFinite(rawZoneHeight)
       ? Math.min(50, Math.max(15, Math.round(rawZoneHeight)))
       : 28;
-    const showSplitOverlay = Boolean(settings.showSplitOverlay);
+    const defaultKbd = VALID_DEFAULT_KBDS.has(settings.defaultKbd) ? settings.defaultKbd : "ask";
+    const voiceLang = VOICE_LANGS.includes(settings.voiceLang) ? settings.voiceLang : "ru-RU";
+    const showVoiceFab = Boolean(settings.showVoiceFab);
+    const usesInPadZones = buttonsStyle === "in-pad" || buttonsStyle === "in-pad-visible";
+
     settings.layout = layout;
     settings.theme = theme;
+    settings.buttonsStyle = buttonsStyle;
     settings.clickZoneMode = clickZoneMode;
     settings.bottomZoneHeight = bottomZoneHeight;
-    settings.showSplitOverlay = showSplitOverlay;
+    settings.defaultKbd = defaultKbd;
+    settings.voiceLang = voiceLang;
+    settings.showVoiceFab = showVoiceFab;
+
     document.body.dataset.layout = layout;
     document.body.dataset.theme = theme;
+    document.body.dataset.buttonsStyle = buttonsStyle;
     document.body.dataset.clickZone = clickZoneMode;
-    document.body.dataset.showSplit = showSplitOverlay ? "true" : "false";
     document.body.style.setProperty("--click-zone-height", `${bottomZoneHeight}%`);
+    document.body.classList.toggle("has-voice-fab", showVoiceFab);
+
     if (themeColorMeta) {
       themeColorMeta.setAttribute("content", THEME_COLORS[theme]);
     }
+    if (buttonsStyleSelect) {
+      buttonsStyleSelect.value = buttonsStyle;
+    }
     if (clickZoneSelect) {
       clickZoneSelect.value = clickZoneMode;
+    }
+    if (clickZoneRow) {
+      clickZoneRow.classList.toggle("hidden", !usesInPadZones);
     }
     if (bottomZoneRange) {
       bottomZoneRange.value = String(bottomZoneHeight);
@@ -121,13 +160,22 @@
       bottomZoneVal.textContent = `${bottomZoneHeight}%`;
     }
     if (bottomZoneItem) {
-      bottomZoneItem.classList.toggle("hidden", clickZoneMode !== "bottom");
+      bottomZoneItem.classList.toggle("hidden", !usesInPadZones || clickZoneMode !== "bottom");
     }
-    if (showSplitOverlayToggle) {
-      showSplitOverlayToggle.checked = showSplitOverlay;
+    if (defaultKbdSelect) {
+      defaultKbdSelect.value = defaultKbd;
     }
-    if (splitOverlayToggleRow) {
-      splitOverlayToggleRow.classList.toggle("hidden", clickZoneMode === "off");
+    if (voiceLangSelect) {
+      voiceLangSelect.value = voiceLang;
+    }
+    if (voiceLangCycleBtn) {
+      voiceLangCycleBtn.textContent = VOICE_LANG_LABELS[voiceLang] || "RU";
+    }
+    if (showVoiceFabToggle) {
+      showVoiceFabToggle.checked = showVoiceFab;
+    }
+    if (voiceAssistFab) {
+      voiceAssistFab.classList.toggle("hidden", !showVoiceFab);
     }
     if (layoutGrid) {
       layoutGrid.querySelectorAll("[data-layout]").forEach((btn) => {
@@ -143,16 +191,29 @@
   }
 
   function loadSettings() {
+    let saved = {};
     try {
-      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+      saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
       Object.assign(settings, saved);
     } catch (_) {}
     if (settings.layout === "clean") {
       settings.layout = "zen";
+      if (!saved.buttonsStyle) settings.buttonsStyle = "in-pad";
     } else if (settings.layout === "split") {
       settings.layout = "zen";
-      settings.showSplitOverlay = true;
+      if (!saved.buttonsStyle) settings.buttonsStyle = "in-pad-visible";
     }
+    if (saved.clickZoneMode === "off") {
+      settings.buttonsStyle = "off";
+      settings.clickZoneMode = "bottom";
+    } else if (!saved.buttonsStyle) {
+      if (saved.showSplitOverlay) {
+        settings.buttonsStyle = "in-pad-visible";
+      } else {
+        settings.buttonsStyle = settings.layout === "zen" ? "in-pad" : "cutout";
+      }
+    }
+    delete settings.showSplitOverlay;
     sensRange.value = String(settings.sensitivity);
     sensVal.textContent = Number(settings.sensitivity).toFixed(1);
     scrollRange.value = String(settings.scrollSpeed);
@@ -208,6 +269,14 @@
     });
   }
 
+  if (buttonsStyleSelect) {
+    buttonsStyleSelect.addEventListener("change", () => {
+      settings.buttonsStyle = buttonsStyleSelect.value;
+      applyAppearance();
+      saveSettings();
+    });
+  }
+
   if (clickZoneSelect) {
     clickZoneSelect.addEventListener("change", () => {
       settings.clickZoneMode = clickZoneSelect.value;
@@ -224,9 +293,25 @@
     });
   }
 
-  if (showSplitOverlayToggle) {
-    showSplitOverlayToggle.addEventListener("change", () => {
-      settings.showSplitOverlay = showSplitOverlayToggle.checked;
+  if (defaultKbdSelect) {
+    defaultKbdSelect.addEventListener("change", () => {
+      settings.defaultKbd = defaultKbdSelect.value;
+      applyAppearance();
+      saveSettings();
+    });
+  }
+
+  if (voiceLangSelect) {
+    voiceLangSelect.addEventListener("change", () => {
+      settings.voiceLang = voiceLangSelect.value;
+      applyAppearance();
+      saveSettings();
+    });
+  }
+
+  if (showVoiceFabToggle) {
+    showVoiceFabToggle.addEventListener("change", () => {
+      settings.showVoiceFab = showVoiceFabToggle.checked;
       applyAppearance();
       saveSettings();
     });
@@ -237,6 +322,7 @@
       const btn = e.target.closest("[data-layout]");
       if (!btn) return;
       settings.layout = btn.dataset.layout;
+      settings.buttonsStyle = settings.layout === "zen" ? "in-pad" : "cutout";
       applyAppearance();
       saveSettings();
       haptic(10);
@@ -283,6 +369,8 @@
   let activeKbdMode = null; // null | "site" | "phone"
   let openSiteKeyboard = null;
   let openPhoneKeyboard = null;
+  let openVoicePanel = null;
+  let closeVoicePanel = null;
   let closeKeyboardMode = null;
   let openKbdChooser = null;
   let closeKbdChooser = null;
@@ -867,6 +955,31 @@
 
     let voiceRecognition = null;
     let voiceActive = false;
+    let voiceTargetInput = null;
+
+    function syncVoiceTargets(value, scroll = true) {
+      if (typedPreview) {
+        typedPreview.value = value;
+        if (scroll) typedPreview.scrollLeft = typedPreview.scrollWidth;
+      }
+      if (voiceTranscriptInput && voiceTranscriptInput !== document.activeElement) {
+        voiceTranscriptInput.value = value;
+        if (scroll) voiceTranscriptInput.scrollLeft = voiceTranscriptInput.scrollWidth;
+      }
+    }
+
+    function setVoiceUiState(recording, statusTextValue = "") {
+      voiceActive = recording;
+      if (voiceInputBtn) {
+        voiceInputBtn.classList.toggle("recording", recording);
+      }
+      if (voiceBigMicBtn) {
+        voiceBigMicBtn.classList.toggle("recording", recording);
+      }
+      if (voiceStatusLabel && statusTextValue) {
+        voiceStatusLabel.textContent = statusTextValue;
+      }
+    }
 
     function stopVoiceInput() {
       if (voiceRecognition) {
@@ -877,66 +990,92 @@
         rec.onend = null;
         try { rec.stop(); } catch (_) {}
       }
-      voiceActive = false;
-      if (voiceInputBtn) {
-        voiceInputBtn.classList.remove("recording");
-      }
+      setVoiceUiState(false, "Нажми, чтобы говорить");
+      syncVoiceTargets(typedText);
       if (typedPreview && activeKbdMode === "phone") {
-        typedPreview.value = typedText;
         typedPreview.placeholder = "Печатай или диктуй с клавиатуры телефона...";
       }
     }
 
     stopActiveVoice = stopVoiceInput;
 
-    function startVoiceInput() {
+    function attachVoiceInputEvents(inputEl) {
+      if (!inputEl) return;
+      const handleDiff = (nextValue) => {
+        let common = 0;
+        const minLen = Math.min(prevNativeValue.length, nextValue.length);
+        while (common < minLen && prevNativeValue[common] === nextValue[common]) {
+          common++;
+        }
+        const deleted = prevNativeValue.length - common;
+        for (let i = 0; i < deleted; i++) {
+          send({ t: "key", k: "backspace" });
+        }
+        const added = nextValue.slice(common);
+        if (added) {
+          send({ t: "text", v: added });
+        }
+        prevNativeValue = nextValue;
+        typedText = nextValue;
+        if (typedPreview && inputEl !== typedPreview) {
+          typedPreview.value = typedText;
+        }
+      };
+
+      inputEl.addEventListener("input", (e) => {
+        if (e.isComposing) return;
+        handleDiff(inputEl.value);
+      });
+      inputEl.addEventListener("compositionend", () => {
+        handleDiff(inputEl.value);
+      });
+      inputEl.addEventListener("beforeinput", (e) => {
+        if (e.inputType === "deleteContentBackward" && inputEl.value === "") {
+          e.preventDefault();
+          send({ t: "key", k: "backspace" });
+        } else if (e.inputType === "insertLineBreak") {
+          e.preventDefault();
+          send({ t: "key", k: "enter" });
+          updateTypedPreview("clear");
+          inputEl.value = "";
+        }
+      });
+      inputEl.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          send({ t: "key", k: "enter" });
+          updateTypedPreview("clear");
+          inputEl.value = "";
+        } else if (e.key === "Backspace" && inputEl.value === "") {
+          send({ t: "key", k: "backspace" });
+        }
+      });
+    }
+
+    attachVoiceInputEvents(voiceTranscriptInput);
+
+    function startSpeechRecognition(targetEl, fallbackToKeyboard) {
       if (voiceActive) {
         stopVoiceInput();
         return;
       }
-
       const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!window.isSecureContext || !SpeechRec) {
-        if (openPhoneKeyboard) openPhoneKeyboard();
-        if (typedPreview) {
-          typedPreview.placeholder = "Нажми 🎤 на клавиатуре телефона для диктовки...";
+        if (fallbackToKeyboard) {
+          fallbackToKeyboard();
         }
-        showBadge("Нажми 🎤 на клавиатуре телефона");
         return;
       }
 
-      activeKbdMode = "phone";
-      if (closeKbdChooser) closeKbdChooser();
-      stopKeyRepeat();
-      keyboardBtn.classList.add("active");
-      document.body.classList.remove("mode-keyboard");
-      document.body.classList.add("mode-phone-kbd");
-      if (textBar) textBar.classList.remove("hidden");
-      keyboardBar.classList.add("hidden");
-      pad.classList.toggle("hidden", screenViewOpen);
-      if (buttonsRow) buttonsRow.classList.add("hidden");
-      if (switchKbdModeBtn) {
-        switchKbdModeBtn.textContent = "⌨";
-        switchKbdModeBtn.title = "Переключить на клавиатуру сайта";
-      }
-      if (typedPreview) {
-        typedPreview.readOnly = false;
-        typedPreview.setAttribute("inputmode", "text");
-        typedPreview.placeholder = "Слушаю... говорите";
-        typedPreview.blur();
-      }
-
+      voiceTargetInput = targetEl;
       const rec = new SpeechRec();
-      rec.lang = kbdLang === "en" ? "en-US" : "ru-RU";
+      rec.lang = settings.voiceLang || (kbdLang === "en" ? "en-US" : "ru-RU");
       rec.continuous = true;
       rec.interimResults = true;
       let processedIdx = 0;
 
       voiceRecognition = rec;
-      voiceActive = true;
-      if (voiceInputBtn) {
-        voiceInputBtn.classList.add("recording");
-      }
+      setVoiceUiState(true, "Слушаю... говорите");
 
       rec.onresult = (event) => {
         if (voiceRecognition !== rec) return;
@@ -962,50 +1101,115 @@
           send({ t: "text", v: finalizedChunk });
           updateTypedPreview("text", finalizedChunk);
         }
-        if (typedPreview) {
-          const sep = interim && typedText && !typedText.endsWith(" ") && !interim.startsWith(" ") ? " " : "";
-          typedPreview.value = typedText + sep + interim;
-          typedPreview.scrollLeft = typedPreview.scrollWidth;
+        const sep = interim && typedText && !typedText.endsWith(" ") && !interim.startsWith(" ") ? " " : "";
+        const display = typedText + sep + interim;
+        if (voiceTargetInput) {
+          voiceTargetInput.value = display;
+          voiceTargetInput.scrollLeft = voiceTargetInput.scrollWidth;
         }
+        syncVoiceTargets(display);
       };
 
       rec.onerror = (event) => {
         if (voiceRecognition !== rec) return;
         const err = event && event.error;
         stopVoiceInput();
-        if (err === "not-allowed" || err === "service-not-allowed") {
-          if (openPhoneKeyboard) openPhoneKeyboard();
-          if (typedPreview) {
-            typedPreview.placeholder = "Нажми 🎤 на клавиатуре телефона для диктовки...";
-          }
-          showBadge("Нажми 🎤 на клавиатуре телефона");
+        if ((err === "not-allowed" || err === "service-not-allowed") && fallbackToKeyboard) {
+          fallbackToKeyboard();
         }
       };
 
       rec.onend = () => {
         if (voiceRecognition !== rec) return;
         voiceRecognition = null;
-        voiceActive = false;
-        if (voiceInputBtn) {
-          voiceInputBtn.classList.remove("recording");
-        }
-        if (typedPreview) {
-          typedPreview.value = typedText;
-          typedPreview.placeholder = "Печатай или диктуй с клавиатуры телефона...";
-        }
+        setVoiceUiState(false, "Нажми, чтобы говорить");
+        syncVoiceTargets(typedText);
       };
 
       try {
         rec.start();
       } catch (_) {
         stopVoiceInput();
-        if (openPhoneKeyboard) openPhoneKeyboard();
-        showBadge("Нажми 🎤 на клавиатуре телефона");
+        if (fallbackToKeyboard) {
+          fallbackToKeyboard();
+        }
       }
     }
 
+    function startVoiceInput() {
+      if (voiceActive) {
+        stopVoiceInput();
+        return;
+      }
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!window.isSecureContext || !SpeechRec) {
+        if (openVoicePanel) openVoicePanel();
+        return;
+      }
+
+      activeKbdMode = "phone";
+      if (closeKbdChooser) closeKbdChooser();
+      if (closeVoicePanel) closeVoicePanel(true);
+      stopKeyRepeat();
+      keyboardBtn.classList.add("active");
+      document.body.classList.remove("mode-keyboard");
+      document.body.classList.add("mode-phone-kbd");
+      if (textBar) textBar.classList.remove("hidden");
+      keyboardBar.classList.add("hidden");
+      pad.classList.toggle("hidden", screenViewOpen);
+      if (buttonsRow) buttonsRow.classList.add("hidden");
+      if (switchKbdModeBtn) {
+        switchKbdModeBtn.textContent = "⌨";
+        switchKbdModeBtn.title = "Переключить на клавиатуру сайта";
+      }
+      if (typedPreview) {
+        typedPreview.tabIndex = 0;
+        typedPreview.readOnly = false;
+        typedPreview.setAttribute("inputmode", "text");
+        typedPreview.placeholder = "Слушаю... говорите";
+        typedPreview.blur();
+      }
+      startSpeechRecognition(typedPreview, () => {
+        if (openVoicePanel) openVoicePanel();
+      });
+    }
+
+    closeVoicePanel = (keepVoice = false) => {
+      if (!keepVoice) {
+        stopVoiceInput();
+      }
+      if (voiceTranscriptInput) {
+        voiceTranscriptInput.blur();
+      }
+      if (voicePanel) {
+        voicePanel.classList.add("hidden");
+      }
+    };
+
+    openVoicePanel = () => {
+      if (!voicePanel) return;
+      stopKeyRepeat();
+      if (closeKbdChooser) closeKbdChooser();
+      if (voiceTranscriptInput) {
+        voiceTranscriptInput.value = typedText;
+      }
+      voicePanel.classList.remove("hidden");
+
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (window.isSecureContext && SpeechRec) {
+        startSpeechRecognition(voiceTranscriptInput, () => {
+          setVoiceUiState(false, "Нажми 🎤 на клавиатуре телефона");
+          if (voiceTranscriptInput) voiceTranscriptInput.focus();
+        });
+      } else {
+        setVoiceUiState(false, "Нажми 🎤 на клавиатуре телефона");
+        if (voiceTranscriptInput) voiceTranscriptInput.focus();
+      }
+    };
+
     openSiteKeyboard = () => {
       stopVoiceInput();
+      if (closeVoicePanel) closeVoicePanel();
       activeKbdMode = "site";
       closeKbdChooser();
       keyboardBtn.classList.add("active");
@@ -1021,6 +1225,7 @@
       }
       if (typedPreview) {
         typedPreview.readOnly = true;
+        typedPreview.tabIndex = -1;
         typedPreview.setAttribute("inputmode", "none");
         typedPreview.placeholder = "Ввод с клавиатуры сайта...";
         typedPreview.blur();
@@ -1029,6 +1234,7 @@
 
     openPhoneKeyboard = () => {
       stopVoiceInput();
+      if (closeVoicePanel) closeVoicePanel();
       activeKbdMode = "phone";
       closeKbdChooser();
       stopKeyRepeat();
@@ -1045,6 +1251,7 @@
       }
       if (typedPreview) {
         typedPreview.readOnly = false;
+        typedPreview.tabIndex = 0;
         typedPreview.setAttribute("inputmode", "text");
         typedPreview.placeholder = "Печатай или диктуй с клавиатуры телефона...";
         typedPreview.focus();
@@ -1053,6 +1260,7 @@
 
     closeKeyboardMode = () => {
       stopVoiceInput();
+      if (closeVoicePanel) closeVoicePanel();
       activeKbdMode = null;
       closeKbdChooser();
       stopKeyRepeat();
@@ -1063,6 +1271,7 @@
       keyboardBar.classList.add("hidden");
       if (typedPreview) {
         typedPreview.readOnly = false;
+        typedPreview.tabIndex = 0;
         typedPreview.setAttribute("inputmode", "text");
         typedPreview.blur();
         updateTypedPreview("clear");
@@ -1073,11 +1282,24 @@
       }
     };
 
+    function openKeyboardByPreference() {
+      const pref = settings.defaultKbd || "ask";
+      if (pref === "site") {
+        openSiteKeyboard();
+      } else if (pref === "phone") {
+        openPhoneKeyboard();
+      } else if (pref === "voice") {
+        openVoicePanel();
+      } else {
+        openKbdChooser();
+      }
+    }
+
     keyboardBtn.addEventListener("click", () => {
       if (activeKbdMode !== null) {
         closeKeyboardMode();
       } else {
-        openKbdChooser();
+        openKeyboardByPreference();
       }
     });
 
@@ -1098,15 +1320,95 @@
     if (chooseVoiceKbdBtn) {
       chooseVoiceKbdBtn.addEventListener("click", () => {
         closeKbdChooser();
-        startVoiceInput();
+        openVoicePanel();
         haptic(10);
       });
     }
 
     if (voiceInputBtn) {
       voiceInputBtn.addEventListener("click", () => {
-        startVoiceInput();
+        openVoicePanel();
         haptic(10);
+      });
+    }
+
+    if (voiceAssistFab) {
+      voiceAssistFab.addEventListener("click", () => {
+        openVoicePanel();
+        haptic(10);
+      });
+    }
+
+    if (voiceBigMicBtn) {
+      voiceBigMicBtn.addEventListener("click", () => {
+        const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (window.isSecureContext && SpeechRec) {
+          startSpeechRecognition(voiceTranscriptInput, () => {
+            setVoiceUiState(false, "Нажми 🎤 на клавиатуре телефона");
+            if (voiceTranscriptInput) voiceTranscriptInput.focus();
+          });
+        } else if (voiceTranscriptInput) {
+          voiceTranscriptInput.focus();
+        }
+        haptic(10);
+      });
+    }
+
+    if (voiceLangCycleBtn) {
+      voiceLangCycleBtn.addEventListener("click", () => {
+        const idx = VOICE_LANGS.indexOf(settings.voiceLang);
+        settings.voiceLang = VOICE_LANGS[(idx + 1) % VOICE_LANGS.length];
+        applyAppearance();
+        saveSettings();
+        if (voiceActive) {
+          stopVoiceInput();
+          startSpeechRecognition(voiceTranscriptInput, null);
+        }
+        haptic(8);
+      });
+    }
+
+    if (voiceBackspaceBtn) {
+      voiceBackspaceBtn.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        send({ t: "key", k: "backspace" });
+        updateTypedPreview("backspace");
+        if (voiceTranscriptInput) voiceTranscriptInput.value = typedText;
+        haptic(8);
+      });
+    }
+
+    if (voiceEnterBtn) {
+      voiceEnterBtn.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        send({ t: "key", k: "enter" });
+        updateTypedPreview("clear");
+        if (voiceTranscriptInput) voiceTranscriptInput.value = "";
+        haptic(8);
+      });
+    }
+
+    if (voiceClearBtn) {
+      voiceClearBtn.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        for (let i = 0; i < typedText.length; i++) {
+          send({ t: "key", k: "backspace" });
+        }
+        updateTypedPreview("clear");
+        if (voiceTranscriptInput) voiceTranscriptInput.value = "";
+        haptic(8);
+      });
+    }
+
+    if (closeVoicePanelBtn) {
+      closeVoicePanelBtn.addEventListener("click", () => closeVoicePanel());
+    }
+
+    if (voicePanel) {
+      voicePanel.addEventListener("click", (e) => {
+        if (e.target === voicePanel) {
+          closeVoicePanel();
+        }
       });
     }
 
@@ -1658,11 +1960,7 @@
         if (screenViewOpen) {
           screenBtn.click();
         }
-        if (activeKbdMode !== null && closeKeyboardMode) {
-          closeKeyboardMode();
-        } else if (openKbdChooser) {
-          openKbdChooser();
-        }
+        keyboardBtn.click();
       } else if (action === "drag") {
         setDragLock(!dragLocked);
         closeZenMenu();
@@ -1737,6 +2035,9 @@
   let pendingDoubleTap = false;
   let isDoubleTapDrag = false;
   let dragReleaseTimer = null;
+  let smoothedVelocity = 0;
+  let isTwoFingerDrag = false;
+  let dragAnchorTouchId = null;
   let isEdgeScroll = false;
   let edgeScrolled = false;
   let swallowPadGesture = false;
@@ -1809,7 +2110,7 @@
   }
 
   function isButtonlessLayout() {
-    return settings.layout === "zen";
+    return settings.buttonsStyle === "in-pad" || settings.buttonsStyle === "in-pad-visible";
   }
 
   function getPadRelativePoint(clientX, clientY) {
@@ -1833,7 +2134,6 @@
   function isTapInRightClickZone(clientX, clientY) {
     if (!isButtonlessLayout()) return false;
     const mode = settings.clickZoneMode || "bottom";
-    if (mode === "off") return false;
     const { rx, ry } = getPadRelativePoint(clientX, clientY);
     if (rx < 0.5) return false;
     if (mode === "full") return true;
@@ -1844,7 +2144,6 @@
   function isTapInLeftClickZone(clientX, clientY) {
     if (!isButtonlessLayout()) return false;
     const mode = settings.clickZoneMode || "bottom";
-    if (mode === "off") return false;
     const { rx, ry } = getPadRelativePoint(clientX, clientY);
     if (rx >= 0.5) return false;
     if (mode === "full") return true;
@@ -1913,6 +2212,7 @@
       lastMoveTime = now;
       maxFingers = count;
       totalMove = 0;
+      smoothedVelocity = 0;
       cursorMoved = false;
       edgeScrolled = false;
       twoFingerMode = null;
@@ -1922,6 +2222,8 @@
       threeFingerFired = false;
       pendingDoubleTap = false;
       isEdgeScroll = false;
+      isTwoFingerDrag = false;
+      dragAnchorTouchId = null;
 
       if (count === 1) {
         lastTapClientX = padTouches[0].clientX;
@@ -1942,7 +2244,7 @@
           !dragLocked &&
           !isTapInRightClickZone(padTouches[0].clientX, padTouches[0].clientY)
         ) {
-          // Wait for movement (>6px) before holding left button, so fast double-tap stays a clean double-click
+          // Freeze cursor until >5px motion, then hold LMB at exact click point
           pendingDoubleTap = true;
         }
 
@@ -1992,15 +2294,27 @@
         isDoubleTapDrag = false;
         send({ t: "mu", b: "left" });
       }
+      if (isTwoFingerDrag && count > 2) {
+        isTwoFingerDrag = false;
+        dragAnchorTouchId = null;
+        send({ t: "mu", b: "left" });
+      }
       if (count === 2) {
         twoFingerMode = null;
         twoScrollAxis = null;
         pinchStepAccum = 0;
-        const c0 = getPadCoords(padTouches[0]);
-        const c1 = getPadCoords(padTouches[1]);
-        twoStartCx = (c0.x + c1.x) / 2;
-        twoStartCy = (c0.y + c1.y) / 2;
-        twoStartDist = Math.hypot(c0.x - c1.x, c0.y - c1.y);
+        if (!dragLocked && totalMove < 8 && isTapInLeftClickZone(lastTapClientX, lastTapClientY)) {
+          isTwoFingerDrag = true;
+          dragAnchorTouchId = padTouches[0].identifier;
+          send({ t: "md", b: "left" });
+          showBadge("Перетаскивание");
+        } else {
+          const c0 = getPadCoords(padTouches[0]);
+          const c1 = getPadCoords(padTouches[1]);
+          twoStartCx = (c0.x + c1.x) / 2;
+          twoStartCy = (c0.y + c1.y) / 2;
+          twoStartDist = Math.hypot(c0.x - c1.x, c0.y - c1.y);
+        }
       } else if (count === 3) {
         threeFingerDx = 0;
         threeFingerDy = 0;
@@ -2036,10 +2350,11 @@
         const dt = Math.min(40, Math.max(4, now - (lastMoveTime || now)));
         lastMoveTime = now;
 
-        if (pendingDoubleTap && totalMove > 6) {
+        if (pendingDoubleTap && totalMove > 5) {
           pendingDoubleTap = false;
           isDoubleTapDrag = true;
           cursorMoved = true;
+          smoothedVelocity = 0;
           send({ t: "md", b: "left" });
           showBadge("Перетаскивание");
         }
@@ -2053,15 +2368,20 @@
             }
             queueScroll(0, sdy);
           }
-        } else if (cursorMoved || isDoubleTapDrag || totalMove >= 4.5) {
+        } else if (!pendingDoubleTap && (cursorMoved || isDoubleTapDrag || totalMove >= 4.5)) {
           cursorMoved = true;
-          const velocity = dist / dt;
+          const rawVel = dist / dt;
+          smoothedVelocity = smoothedVelocity * 0.65 + rawVel * 0.35;
           let gain = 1;
           if (settings.accel) {
-            gain =
-              velocity < 0.25
-                ? 0.72 + (velocity / 0.25) * 0.28
-                : 1 + Math.min(Math.pow(velocity - 0.25, 1.15) * 0.95, 2.2);
+            if (isDoubleTapDrag || dragLocked) {
+              gain = Math.min(1.35, 0.78 + smoothedVelocity * 0.45);
+            } else {
+              gain =
+                smoothedVelocity < 0.25
+                  ? 0.72 + (smoothedVelocity / 0.25) * 0.28
+                  : 1 + Math.min(Math.pow(smoothedVelocity - 0.25, 1.15) * 0.95, 2.2);
+            }
           }
           const dx = rawDx * settings.sensitivity * gain;
           const dy = rawDy * settings.sensitivity * gain;
@@ -2069,6 +2389,26 @@
           if (Math.abs(dx) > 0.01 || Math.abs(dy) > 0.01) {
             queueMove(dx, dy);
           }
+        }
+      }
+    } else if (count === 2 && isTwoFingerDrag) {
+      const mover = padTouches[0].identifier === dragAnchorTouchId ? padTouches[1] : padTouches[0];
+      const prev = prevTouches.get(mover.identifier);
+      if (prev) {
+        const cur = getPadCoords(mover);
+        const rawDx = cur.x - prev.x;
+        const rawDy = cur.y - prev.y;
+        const dist = Math.hypot(rawDx, rawDy);
+        const now = performance.now();
+        const dt = Math.min(40, Math.max(4, now - (lastMoveTime || now)));
+        lastMoveTime = now;
+        const rawVel = dist / dt;
+        smoothedVelocity = smoothedVelocity * 0.65 + rawVel * 0.35;
+        const gain = settings.accel ? Math.min(1.35, 0.78 + smoothedVelocity * 0.45) : 1;
+        const dx = rawDx * settings.sensitivity * gain;
+        const dy = rawDy * settings.sensitivity * gain;
+        if (Math.abs(dx) > 0.01 || Math.abs(dy) > 0.01) {
+          queueMove(dx, dy);
         }
       }
     } else if (count === 2 && maxFingers === 2) {
@@ -2229,19 +2569,30 @@
       triggerThreeFingerSwipe();
     }
 
+    if (isTwoFingerDrag) {
+      let anchorStillDown = false;
+      for (let i = 0; i < remaining; i++) {
+        if (padTouches[i].identifier === dragAnchorTouchId) {
+          anchorStillDown = true;
+          break;
+        }
+      }
+      if (!anchorStillDown || remaining === 0) {
+        isTwoFingerDrag = false;
+        dragAnchorTouchId = null;
+        send({ t: "mu", b: "left" });
+      }
+    }
+
     if (remaining === 0) {
       const now = performance.now();
       const duration = now - gestureStartTime;
       cancelLongPress();
 
       if (isDoubleTapDrag) {
-        // Keep left button held for 320ms so user can reposition finger and continue dragging
         isDoubleTapDrag = false;
         cancelDragReleaseTimer();
-        dragReleaseTimer = setTimeout(() => {
-          dragReleaseTimer = null;
-          send({ t: "mu", b: "left" });
-        }, 320);
+        send({ t: "mu", b: "left" });
       } else if (
         !edgeScrolled &&
         !longPressFired &&
@@ -2257,7 +2608,7 @@
               lastTapTime = 0;
               haptic(14);
               showBadge("ПКМ");
-              if (settings.layout === "zen" && settings.showSplitOverlay) {
+              if (settings.buttonsStyle === "in-pad-visible") {
                 flashSplitHalf("right");
               }
               spawnPadRipple(lastTapClientX, lastTapClientY);
@@ -2265,7 +2616,7 @@
               send({ t: "c", b: "left", d: false });
               lastTapTime = pendingDoubleTap ? 0 : now;
               haptic(10);
-              if (settings.layout === "zen" && settings.showSplitOverlay && isTapInLeftClickZone(lastTapClientX, lastTapClientY)) {
+              if (settings.buttonsStyle === "in-pad-visible" && isTapInLeftClickZone(lastTapClientX, lastTapClientY)) {
                 flashSplitHalf("left");
               }
               spawnPadRipple(lastTapClientX, lastTapClientY);
@@ -2292,6 +2643,7 @@
       isEdgeScroll = false;
       edgeScrolled = false;
       longPressFired = false;
+      smoothedVelocity = 0;
     }
 
     syncPrevTouches(padTouches);
@@ -2303,9 +2655,12 @@
     longPressFired = false;
     edgeScrolled = false;
     swallowPadGesture = false;
+    smoothedVelocity = 0;
     stopScrollMomentum();
-    if (cancelDragReleaseTimer() || isDoubleTapDrag) {
+    if (cancelDragReleaseTimer() || isDoubleTapDrag || isTwoFingerDrag) {
       isDoubleTapDrag = false;
+      isTwoFingerDrag = false;
+      dragAnchorTouchId = null;
       send({ t: "mu", b: "left" });
     }
     syncPrevTouches(e.targetTouches);
@@ -2331,10 +2686,13 @@
     longPressFired = false;
     edgeScrolled = false;
     swallowPadGesture = false;
+    smoothedVelocity = 0;
     stopScrollMomentum();
     cancelDragReleaseTimer();
-    if (isDoubleTapDrag) {
+    if (isDoubleTapDrag || isTwoFingerDrag) {
       isDoubleTapDrag = false;
+      isTwoFingerDrag = false;
+      dragAnchorTouchId = null;
       send({ t: "mu", b: "left" });
     }
     if (screenPointerId !== null) {

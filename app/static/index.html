@@ -10,7 +10,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
   <link rel="apple-touch-icon" href="./icon-192.png">
-  <link rel="stylesheet" href="./style.css?v=46">
+  <link rel="stylesheet" href="./style.css?v=47">
 </head>
 <body>
   <div class="app">
@@ -60,6 +60,7 @@
         </button>
       </div>
     </div>
+    <button class="voice-assist-fab hidden" id="voiceAssistFab" type="button" title="Голосовой помощник" aria-label="Голосовой ввод">🎤</button>
     <header class="topbar">
       <div class="status-pill" id="statusPill">
         <span class="status-dot" id="statusDot"></span>
@@ -202,11 +203,20 @@
         </div>
 
         <label class="setting-item">
-          <span>Зона ПКМ (в режиме «Весь экран»)</span>
-          <select id="clickZoneSelect" class="setting-select">
-            <option value="bottom">Нижний угол (как на ноутбуке)</option>
-            <option value="full">Правая половина целиком</option>
+          <span>Кнопки ЛКМ / ПКМ</span>
+          <select id="buttonsStyleSelect" class="setting-select">
+            <option value="cutout">Отдельные кнопки снизу (вырез)</option>
+            <option value="in-pad">Внутри тачпада (невидимые)</option>
+            <option value="in-pad-visible">Внутри тачпада (с разметкой ЛКМ | ПКМ)</option>
             <option value="off">Выкл (только 2 пальца / удержание)</option>
+          </select>
+        </label>
+
+        <label class="setting-item" id="clickZoneRow">
+          <span>Область ПКМ в тачпаде</span>
+          <select id="clickZoneSelect" class="setting-select">
+            <option value="bottom">Нижний правый угол (как на ноутбуке)</option>
+            <option value="full">Правая половина целиком</option>
           </select>
         </label>
 
@@ -216,11 +226,6 @@
             <strong id="bottomZoneVal">28%</strong>
           </div>
           <input type="range" id="bottomZoneRange" min="15" max="50" step="1" value="28">
-        </label>
-
-        <label class="setting-toggle" id="splitOverlayToggleRow">
-          <span>Показывать разметку ЛКМ | ПКМ</span>
-          <input type="checkbox" id="showSplitOverlayToggle">
         </label>
 
         <label class="setting-item">
@@ -263,6 +268,30 @@
           </select>
         </label>
 
+        <label class="setting-item">
+          <span>Клавиатура по умолчанию</span>
+          <select id="defaultKbdSelect" class="setting-select">
+            <option value="ask">Спрашивать (окно выбора)</option>
+            <option value="site">Сразу клавиатура сайта</option>
+            <option value="phone">Сразу клавиатура телефона</option>
+            <option value="voice">Сразу голосовой помощник</option>
+          </select>
+        </label>
+
+        <label class="setting-item">
+          <span>Язык голосового ввода</span>
+          <select id="voiceLangSelect" class="setting-select">
+            <option value="ru-RU">Русский</option>
+            <option value="en-US">English</option>
+            <option value="kk-KZ">Қазақша</option>
+          </select>
+        </label>
+
+        <label class="setting-toggle">
+          <span>Кнопка голоса 🎤 на тачпаде</span>
+          <input type="checkbox" id="showVoiceFabToggle">
+        </label>
+
         <button class="reconnect-btn" id="reconnectBtn" type="button">Переподключить WebSocket</button>
       </div>
     </div>
@@ -296,6 +325,39 @@
     </div>
   </div>
 
-  <script src="./app.js?v=46"></script>
+  <div class="modal-backdrop hidden" id="voicePanel">
+    <div class="modal voice-panel-modal">
+      <div class="modal-header">
+        <h2>Голосовой помощник</h2>
+        <div class="voice-header-actions">
+          <button class="icon-btn" id="voiceLangCycleBtn" type="button" title="Сменить язык">RU</button>
+          <button class="icon-btn" id="closeVoicePanelBtn" type="button">✕</button>
+        </div>
+      </div>
+      <div class="voice-panel-body">
+        <button class="voice-big-mic" id="voiceBigMicBtn" type="button" aria-label="Начать или остановить диктовку">
+          <span class="voice-big-mic-icon">🎤</span>
+          <span id="voiceStatusLabel">Нажми, чтобы говорить</span>
+        </button>
+        <input
+          type="text"
+          class="typed-preview voice-transcript-input"
+          id="voiceTranscriptInput"
+          placeholder="Диктуй голосом (или нажми 🎤 на клавиатуре телефона)..."
+          autocomplete="off"
+          autocorrect="off"
+          autocapitalize="off"
+          spellcheck="false"
+        >
+        <div class="voice-quick-actions">
+          <button class="text-bar-btn" id="voiceBackspaceBtn" type="button">⌫ Стереть</button>
+          <button class="text-bar-btn enter-btn" id="voiceEnterBtn" type="button">↵ Enter</button>
+          <button class="text-bar-btn" id="voiceClearBtn" type="button">Очистить</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="./app.js?v=47"></script>
 </body>
 </html>
