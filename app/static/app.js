@@ -25,6 +25,7 @@
   const screenImage = document.getElementById("screenImage");
   const screenMessage = document.getElementById("screenMessage");
   const screenHint = document.getElementById("screenHint");
+  const screenScrollModeBtn = document.getElementById("screenScrollModeBtn");
   const fullscreenBtn = document.getElementById("fullscreenBtn");
   const settingsBtn = document.getElementById("settingsBtn");
   const settingsModal = document.getElementById("settingsModal");
@@ -1659,6 +1660,35 @@
   let screenMouseFallback = false;
   const pendingTouchMoves = new Map();
   let touchMoveRafId = null;
+  let screenScrollMode = false;
+  const screenTouchClientCoords = new Map();
+  let screenScrollDrag = null; // { pointerId, startX, startY, lastX, lastY, point, moved, positioned }
+  let screenTwoGesture = null; // { mode: null|"scroll"|"pinch", axis: null|"vertical"|"horizontal", startCx, startCy, startDist, pinchAccum, positioned }
+
+  function updateScreenScrollModeUi() {
+    if (!screenScrollModeBtn) return;
+    screenScrollModeBtn.classList.toggle("active", screenScrollMode);
+    screenScrollModeBtn.textContent = screenScrollMode ? "🖱 Прокрутка" : "👆 Касания";
+  }
+
+  if (screenScrollModeBtn) {
+    screenScrollModeBtn.addEventListener("pointerdown", (e) => {
+      e.stopPropagation();
+    });
+    screenScrollModeBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      screenScrollMode = !screenScrollMode;
+      updateScreenScrollModeUi();
+      haptic(10);
+      showScreenHint(
+        screenScrollMode
+          ? "Прокрутка 1 пальцем, тап = клик"
+          : "Касания Windows (2 пальца = скролл)",
+        false,
+        2400
+      );
+    });
+  }
 
   function showScreenHint(text, isError = false, autoHideMs = 2800) {
     if (!screenHint) return;
@@ -1675,7 +1705,11 @@
 
   function flushTouchMoves() {
     touchMoveRafId = null;
-    if (pendingTouchMoves.size === 0) return;
+    if (pendingTouchMoves.size === 0 || !ws || ws.readyState !== WebSocket.OPEN) return;
+    if (ws.bufferedAmount > 4096) {
+      touchMoveRafId = requestAnimationFrame(flushTouchMoves);
+      return;
+    }
     for (const [pointerId, point] of pendingTouchMoves) {
       send({ t: "tm", id: pointerId, ...point });
     }
@@ -1868,6 +1902,27 @@
     }
   }
 
+  function getScreenClientCoords(event) {
+    if (isManualLandscapeActive()) {
+      return { x: event.clientY, y: -event.clientX };
+    }
+    return { x: event.clientX, y: event.clientY };
+  }
+
+  function cancelActiveNativeTouches() {
+    if (touchMoveRafId !== null) {
+      cancelAnimationFrame(touchMoveRafId);
+      touchMoveRafId = null;
+    }
+    pendingTouchMoves.clear();
+    for (const [pointerId, point] of screenPointers) {
+      send({ t: "tu", id: pointerId, ...point });
+    }
+    screenPointers.clear();
+    clearInterval(screenTouchHeartbeat);
+    screenTouchHeartbeat = null;
+  }
+
   screenView.addEventListener("pointerdown", (event) => {
     if (zenMenu && !zenMenu.classList.contains("hidden")) {
       closeZenMenu();
@@ -1879,6 +1934,29 @@
     if (!point) return;
 
     event.preventDefault();
+    stopScrollMomentum();
+    const clientPos = getScreenClientCoords(event);
+    screenTouchClientCoords.set(event.pointerId, clientPos);
+
+    if (screenScrollMode) {
+      if (screenScrollDrag === null && screenTouchClientCoords.size === 1) {
+        screenScrollDrag = {
+          pointerId: event.pointerId,
+          startX: clientPos.x,
+          startY: clientPos.y,
+          lastX: clientPos.x,
+          lastY: clientPos.y,
+          point,
+          moved: false,
+          positioned: false,
+        };
+        try {
+          screenView.setPointerCapture(event.pointerId);
+        } catch (_) {}
+      }
+      return;
+    }
+
     if (screenMouseFallback) {
       if (screenPointerId !== null) return;
       spawnScreenRipple(event.clientX, event.clientY);
@@ -1891,6 +1969,35 @@
       send({ t: "md", b: "left" });
       return;
     }
+
+    if (screenTouchClientCoords.size === 2) {
+      cancelActiveNativeTouches();
+      const coords = Array.from(screenTouchClientCoords.values());
+      const c0 = coords[0];
+      const c1 = coords[1];
+      screenTwoGesture = {
+        mode: null,
+        axis: null,
+        startCx: (c0.x + c1.x) / 2,
+        startCy: (c0.y + c1.y) / 2,
+        lastCx: (c0.x + c1.x) / 2,
+        lastCy: (c0.y + c1.y) / 2,
+        startDist: Math.hypot(c0.x - c1.x, c0.y - c1.y),
+        lastDist: Math.hypot(c0.x - c1.x, c0.y - c1.y),
+        pinchAccum: 0,
+        point,
+        positioned: false,
+      };
+      try {
+        screenView.setPointerCapture(event.pointerId);
+      } catch (_) {}
+      return;
+    }
+
+    if (screenTwoGesture !== null) {
+      return;
+    }
+
     spawnScreenRipple(event.clientX, event.clientY);
     if (touchMoveRafId !== null) {
       cancelAnimationFrame(touchMoveRafId);
@@ -1909,11 +2016,114 @@
           const [pointerId, currentPoint] = firstContact;
           send({ t: "tm", id: pointerId, ...currentPoint });
         }
-      }, 100);
+      }, 50);
     }
   });
 
   screenView.addEventListener("pointermove", (event) => {
+    const clientPos = getScreenClientCoords(event);
+    if (screenTouchClientCoords.has(event.pointerId)) {
+      screenTouchClientCoords.set(event.pointerId, clientPos);
+    }
+
+    if (screenScrollDrag && event.pointerId === screenScrollDrag.pointerId) {
+      event.preventDefault();
+      const dx = clientPos.x - screenScrollDrag.lastX;
+      const dy = clientPos.y - screenScrollDrag.lastY;
+      screenScrollDrag.lastX = clientPos.x;
+      screenScrollDrag.lastY = clientPos.y;
+      if (!screenScrollDrag.moved && Math.hypot(clientPos.x - screenScrollDrag.startX, clientPos.y - screenScrollDrag.startY) >= 4) {
+        screenScrollDrag.moved = true;
+      }
+      if (screenScrollDrag.moved) {
+        if (!screenScrollDrag.positioned) {
+          screenScrollDrag.positioned = true;
+          send({ t: "ma", x: screenScrollDrag.point.x, y: screenScrollDrag.point.y });
+        }
+        const dir = settings.naturalScroll ? 1 : -1;
+        const speed = Math.hypot(dx, dy);
+        const scrollBoost = 1 + Math.min(speed * 0.03, 1.5);
+        const factor = settings.scrollSpeed * 12.0 * scrollBoost * dir;
+        const sdx = -dx * factor;
+        const sdy = dy * factor;
+        if (Math.abs(sdx) > 0.2 || Math.abs(sdy) > 0.2) {
+          queueScroll(sdx, sdy);
+          scrollVelX = scrollVelX * 0.6 + sdx * 0.4;
+          scrollVelY = scrollVelY * 0.6 + sdy * 0.4;
+          lastScrollTime = performance.now();
+        }
+      }
+      return;
+    }
+
+    if (screenTwoGesture && screenTouchClientCoords.size === 2) {
+      event.preventDefault();
+      const coords = Array.from(screenTouchClientCoords.values());
+      const c0 = coords[0];
+      const c1 = coords[1];
+      const curCx = (c0.x + c1.x) / 2;
+      const curCy = (c0.y + c1.y) / 2;
+      const curDist = Math.hypot(c0.x - c1.x, c0.y - c1.y);
+      const dcx = curCx - screenTwoGesture.lastCx;
+      const dcy = curCy - screenTwoGesture.lastCy;
+      const ddist = curDist - screenTwoGesture.lastDist;
+      screenTwoGesture.lastCx = curCx;
+      screenTwoGesture.lastCy = curCy;
+      screenTwoGesture.lastDist = curDist;
+
+      let pinchStarted = false;
+      if (screenTwoGesture.mode === null) {
+        const netPinch = Math.abs(curDist - screenTwoGesture.startDist);
+        const netMove = Math.hypot(curCx - screenTwoGesture.startCx, curCy - screenTwoGesture.startCy);
+        if (netPinch > 24 && netPinch > netMove * 1.35) {
+          screenTwoGesture.mode = "pinch";
+          screenTwoGesture.pinchAccum = curDist - screenTwoGesture.startDist;
+          pinchStarted = true;
+        } else if (netMove > 6) {
+          screenTwoGesture.mode = "scroll";
+          const netDx = Math.abs(curCx - screenTwoGesture.startCx);
+          const netDy = Math.abs(curCy - screenTwoGesture.startCy);
+          screenTwoGesture.axis = netDx > netDy * 1.2 ? "horizontal" : "vertical";
+        }
+      }
+
+      if (screenTwoGesture.mode === "pinch") {
+        if (!screenTwoGesture.positioned) {
+          screenTwoGesture.positioned = true;
+          send({ t: "ma", x: screenTwoGesture.point.x, y: screenTwoGesture.point.y });
+        }
+        if (!pinchStarted) {
+          screenTwoGesture.pinchAccum += ddist;
+        }
+        const stepPx = 18;
+        while (Math.abs(screenTwoGesture.pinchAccum) >= stepPx) {
+          const dirSign = screenTwoGesture.pinchAccum > 0 ? 1 : -1;
+          send({ t: "z", d: dirSign * 120 });
+          screenTwoGesture.pinchAccum -= dirSign * stepPx;
+        }
+      } else if (screenTwoGesture.mode === "scroll") {
+        if (!screenTwoGesture.positioned) {
+          screenTwoGesture.positioned = true;
+          send({ t: "ma", x: screenTwoGesture.point.x, y: screenTwoGesture.point.y });
+        }
+        const dir = settings.naturalScroll ? 1 : -1;
+        const scrollDx = screenTwoGesture.axis === "horizontal" ? dcx : 0;
+        const scrollDy = screenTwoGesture.axis === "vertical" ? dcy : 0;
+        const speed = Math.hypot(scrollDx, scrollDy);
+        const scrollBoost = 1 + Math.min(speed * 0.03, 1.5);
+        const factor = settings.scrollSpeed * 12.0 * scrollBoost * dir;
+        const sdx = -scrollDx * factor;
+        const sdy = scrollDy * factor;
+        if (Math.abs(sdx) > 0.2 || Math.abs(sdy) > 0.2) {
+          queueScroll(sdx, sdy);
+          scrollVelX = scrollVelX * 0.6 + sdx * 0.4;
+          scrollVelY = scrollVelY * 0.6 + sdy * 0.4;
+          lastScrollTime = performance.now();
+        }
+      }
+      return;
+    }
+
     if (screenMouseFallback) {
       if (event.pointerId !== screenPointerId) return;
       event.preventDefault();
@@ -1940,6 +2150,39 @@
   });
 
   function finishScreenPointer(event) {
+    screenTouchClientCoords.delete(event.pointerId);
+
+    if (screenScrollDrag && event.pointerId === screenScrollDrag.pointerId) {
+      const drag = screenScrollDrag;
+      screenScrollDrag = null;
+      if (!drag.moved) {
+        spawnScreenRipple(event.clientX, event.clientY);
+        send({ t: "ma", x: drag.point.x, y: drag.point.y });
+        send({ t: "c", b: "left", d: false });
+        haptic(10);
+      } else if (
+        performance.now() - lastScrollTime < 80 &&
+        Math.hypot(scrollVelX, scrollVelY) > 6
+      ) {
+        startScrollMomentum();
+      }
+      return;
+    }
+
+    if (screenTwoGesture) {
+      if (screenTouchClientCoords.size === 0) {
+        if (
+          screenTwoGesture.mode === "scroll" &&
+          performance.now() - lastScrollTime < 80 &&
+          Math.hypot(scrollVelX, scrollVelY) > 6
+        ) {
+          startScrollMomentum();
+        }
+        screenTwoGesture = null;
+      }
+      return;
+    }
+
     if (screenMouseFallback) {
       releaseScreenPointer(event.pointerId);
       return;
@@ -1976,6 +2219,9 @@
       } catch (_) {}
     }
     screenPointers.clear();
+    screenTouchClientCoords.clear();
+    screenScrollDrag = null;
+    screenTwoGesture = null;
     clearInterval(screenTouchHeartbeat);
     screenTouchHeartbeat = null;
     clearTimeout(screenTouchInitTimer);
@@ -3037,6 +3283,9 @@
       } catch (_) {}
     }
     screenPointers.clear();
+    screenTouchClientCoords.clear();
+    screenScrollDrag = null;
+    screenTwoGesture = null;
     clearInterval(screenTouchHeartbeat);
     screenTouchHeartbeat = null;
     pendingDoubleTap = false;
