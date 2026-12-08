@@ -142,7 +142,7 @@ def create_app(
                 try:
                     reply = _dispatch_message(ctrl, msg)
                 except (OSError, ValueError) as exc:
-                    await websocket.send_json({"t": "error", "message": str(exc)})
+                    await websocket.send_json({"t": "error", "source": msg.get("t"), "message": str(exc)})
                     continue
                 if reply is not None:
                     await websocket.send_json(reply)

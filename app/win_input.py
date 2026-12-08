@@ -268,12 +268,12 @@ class WinInputController:
     def touch_down(self, client_id: int, x: int, y: int) -> None:
         """Begin a native touch contact from a remote pointer."""
         if client_id in self._touches:
-            raise ValueError("Touch contact is already active")
+            self._touches.pop(client_id, None)
         self._touches[client_id] = (self._allocate_touch_id(), x, y)
         try:
             self._inject_touch_frame(client_id, "down")
         except Exception:
-            self._touches.pop(client_id, None)
+            self._touches.clear()
             raise
 
     def touch_move(self, client_id: int, x: int, y: int) -> None:
@@ -285,7 +285,7 @@ class WinInputController:
         try:
             self._inject_touch_frame(client_id, "update")
         except Exception:
-            self._touches[client_id] = current
+            self._touches.clear()
             raise
 
     def touch_up(self, client_id: int, x: int, y: int) -> None:
@@ -297,7 +297,10 @@ class WinInputController:
         try:
             self._inject_touch_frame(client_id, "update")
             self._inject_touch_frame(client_id, "up")
-        finally:
+        except Exception:
+            self._touches.clear()
+            raise
+        else:
             self._touches.pop(client_id, None)
 
     def click(self, button: str = "left", double: bool = False) -> None:

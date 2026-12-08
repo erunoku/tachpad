@@ -216,6 +216,11 @@ html, body {
   color: var(--text);
   font-size: 11px;
   pointer-events: none;
+  transition: opacity 0.25s ease;
+}
+
+.screen-hint.faded {
+  opacity: 0;
 }
 
 .screen-hint.error {
@@ -990,27 +995,28 @@ html, body {
   box-shadow: 0 1px 0 rgba(0, 0, 0, 0.55);
 }
 
-/* Touchpad Layout Presets (never hide topbar while keyboard/screen view is active) */
-body[data-layout="clean"]:not(.mode-keyboard):not(.mode-screen) .buttons-row {
+/* Touchpad Layout Presets (never hide topbar while keyboard view is active) */
+body[data-layout="clean"]:not(.mode-keyboard) .buttons-row {
   display: none;
 }
 
-body[data-layout="zen"]:not(.mode-keyboard):not(.mode-screen) .app {
+body[data-layout="zen"]:not(.mode-keyboard) .app {
   padding: 0;
   gap: 0;
 }
 
-body[data-layout="zen"]:not(.mode-keyboard):not(.mode-screen) .topbar,
-body[data-layout="zen"]:not(.mode-keyboard):not(.mode-screen) .buttons-row {
+body[data-layout="zen"]:not(.mode-keyboard) .topbar,
+body[data-layout="zen"]:not(.mode-keyboard) .buttons-row {
   display: none;
 }
 
-body[data-layout="zen"]:not(.mode-keyboard):not(.mode-screen) .pad {
+body[data-layout="zen"]:not(.mode-keyboard) .pad,
+body[data-layout="zen"]:not(.mode-keyboard) .screen-view {
   border-radius: 0;
   border: none;
 }
 
-body[data-layout="zen"]:not(.mode-keyboard):not(.mode-screen) .zen-controls {
+body[data-layout="zen"]:not(.mode-keyboard) .zen-controls {
   display: flex;
 }
 
@@ -1019,7 +1025,7 @@ body[data-layout="zen"] .pad-split-label {
   display: none;
 }
 
-body[data-layout="split"]:not(.mode-keyboard):not(.mode-screen) .buttons-row {
+body[data-layout="split"]:not(.mode-keyboard) .buttons-row {
   display: none;
 }
 
@@ -1028,29 +1034,30 @@ body[data-layout="zen"]:not(.mode-keyboard):not(.mode-screen) .pad-split-overlay
   display: flex;
 }
 
-body[data-layout="pro"]:not(.mode-keyboard):not(.mode-screen) .quick-bar {
+body[data-layout="pro"]:not(.mode-keyboard) .quick-bar {
   display: flex;
 }
 
-body[data-layout="pro"]:not(.mode-keyboard):not(.mode-screen) .buttons-row {
+body[data-layout="pro"]:not(.mode-keyboard) .buttons-row {
   grid-template-columns: 1fr 0.48fr 1fr;
 }
 
-body[data-layout="pro"]:not(.mode-keyboard):not(.mode-screen) .middle-btn {
+body[data-layout="pro"]:not(.mode-keyboard) .middle-btn {
   display: block;
 }
 
-body[data-layout="top-buttons"]:not(.mode-keyboard):not(.mode-screen) .buttons-row {
+body[data-layout="top-buttons"]:not(.mode-keyboard) .buttons-row {
   order: 2;
   height: 54px;
   grid-template-columns: 1fr 0.48fr 1fr;
 }
 
-body[data-layout="top-buttons"]:not(.mode-keyboard):not(.mode-screen) .middle-btn {
+body[data-layout="top-buttons"]:not(.mode-keyboard) .middle-btn {
   display: block;
 }
 
-body[data-layout="top-buttons"]:not(.mode-keyboard):not(.mode-screen) .pad {
+body[data-layout="top-buttons"]:not(.mode-keyboard) .pad,
+body[data-layout="top-buttons"]:not(.mode-keyboard) .screen-view {
   order: 3;
 }
 

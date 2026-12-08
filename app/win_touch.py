@@ -14,8 +14,10 @@ POINTER_FLAG_DOWN = 0x00010000
 POINTER_FLAG_UPDATE = 0x00020000
 POINTER_FLAG_UP = 0x00040000
 TOUCH_MASK_CONTACTAREA = 0x00000001
+TOUCH_MASK_ORIENTATION = 0x00000002
 TOUCH_MASK_PRESSURE = 0x00000004
 TOUCH_FEEDBACK_DEFAULT = 0x00000001
+TOUCH_ORIENTATION_DEFAULT = 90
 TOUCH_PRESSURE_DEFAULT = 512
 MAX_TOUCH_CONTACTS = 10
 
@@ -80,6 +82,7 @@ class WindowsTouchInjector:
     def __init__(self) -> None:
         self._user32 = None
         self._initialized = False
+        self._screen_bounds: tuple[int, int, int, int] | None = None
 
     def initialize(self) -> None:
         if self._initialized:
@@ -99,6 +102,14 @@ class WindowsTouchInjector:
         inject.restype = wintypes.BOOL
         if not initialize(MAX_TOUCH_CONTACTS, TOUCH_FEEDBACK_DEFAULT):
             raise ctypes.WinError(ctypes.get_last_error())
+        get_metric = getattr(self._user32, "GetSystemMetrics", None)
+        if get_metric is not None:
+            vleft = int(get_metric(76))
+            vtop = int(get_metric(77))
+            vwidth = int(get_metric(78))
+            vheight = int(get_metric(79))
+            if vwidth > 0 and vheight > 0:
+                self._screen_bounds = (vleft, vtop, vleft + vwidth - 1, vtop + vheight - 1)
         self._initialized = True
 
     def inject(self, contacts: list[TouchContact]) -> None:
@@ -118,12 +129,26 @@ class WindowsTouchInjector:
             if pointer_flags is None:
                 raise ValueError(f"Unknown touch phase: {contact.phase}")
 
+            x, y = contact.x, contact.y
+            if self._screen_bounds is not None:
+                vleft, vtop, vright, vbottom = self._screen_bounds
+                x = max(vleft, min(vright, x))
+                y = max(vtop, min(vbottom, y))
+                area = _RECT(
+                    max(vleft, x - 2),
+                    max(vtop, y - 2),
+                    min(vright, x + 2),
+                    min(vbottom, y + 2),
+                )
+            else:
+                area = _RECT(x - 2, y - 2, x + 2, y + 2)
+
             info = _POINTER_INFO(
                 pointerType=PT_TOUCH,
                 pointerId=contact.pointer_id,
                 frameId=0,
                 pointerFlags=pointer_flags,
-                ptPixelLocation=_POINT(contact.x, contact.y),
+                ptPixelLocation=_POINT(x, y),
             )
             if contact.phase == "up":
                 frame[index] = _POINTER_TOUCH_INFO(
@@ -135,13 +160,12 @@ class WindowsTouchInjector:
                     pressure=0,
                 )
             else:
-                area = _RECT(contact.x, contact.y, contact.x + 1, contact.y + 1)
                 frame[index] = _POINTER_TOUCH_INFO(
                     pointerInfo=info,
-                    touchMask=TOUCH_MASK_CONTACTAREA | TOUCH_MASK_PRESSURE,
+                    touchMask=TOUCH_MASK_CONTACTAREA | TOUCH_MASK_ORIENTATION | TOUCH_MASK_PRESSURE,
                     rcContact=area,
-                    rcContactRaw=area,
-                    orientation=0,
+                    rcContactRaw=_RECT(0, 0, 0, 0),
+                    orientation=TOUCH_ORIENTATION_DEFAULT,
                     pressure=TOUCH_PRESSURE_DEFAULT,
                 )
 

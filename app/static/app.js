@@ -28,6 +28,7 @@
   const zenFab = document.getElementById("zenFab");
   const zenMenu = document.getElementById("zenMenu");
   const zenDragItem = document.getElementById("zenDragItem");
+  const zenScreenItem = document.getElementById("zenScreenItem");
   const zenFullItem = document.getElementById("zenFullItem");
   const zenStatusDot = document.getElementById("zenStatusDot");
   const padSplitLeft = document.getElementById("padSplitLeft");
@@ -309,20 +310,27 @@
           const rtt = Math.max(1, Math.round(lastPongAt - msg.ts));
           setStatus("connected", `Подключено • ${rtt} мс`);
         } else if (msg.t === "error") {
-          nativeTouchReady = false;
-          screenMouseFallback = true;
-          clearTimeout(screenTouchInitTimer);
           clearInterval(screenTouchHeartbeat);
           screenTouchHeartbeat = null;
           screenPointers.clear();
-          screenHint.textContent = "Режим курсора экрана (касания и перетаскивание)";
-          screenHint.classList.remove("error");
-          console.warn("Native touch input unavailable, using mouse fallback:", msg.message);
+          if (touchMoveRafId !== null) {
+            cancelAnimationFrame(touchMoveRafId);
+            touchMoveRafId = null;
+          }
+          pendingTouchMoves.clear();
+          if (msg.source === "ti" || !nativeTouchReady) {
+            nativeTouchReady = false;
+            screenMouseFallback = true;
+            clearTimeout(screenTouchInitTimer);
+            showScreenHint("Режим курсора экрана (касания и перетаскивание)", false, 2800);
+          } else {
+            console.warn("Windows rejected touch frame, ready for next contact:", msg.message);
+          }
         } else if (msg.t === "touch_ready") {
           nativeTouchReady = true;
+          screenMouseFallback = false;
           clearTimeout(screenTouchInitTimer);
-          screenHint.textContent = "Касания и мультитач передаются в Windows";
-          screenHint.classList.remove("error");
+          showScreenHint("Сенсорный экран Windows активен", false, 2400);
         }
       } catch (_) {}
     };
@@ -742,18 +750,61 @@
   const screenPointers = new Map();
   let screenTouchHeartbeat = null;
   let screenTouchInitTimer = null;
+  let screenHintTimer = null;
   let nativeTouchReady = false;
+  const pendingTouchMoves = new Map();
+  let touchMoveRafId = null;
+
+  function showScreenHint(text, isError = false, autoHideMs = 2800) {
+    if (!screenHint) return;
+    screenHint.textContent = text;
+    screenHint.classList.toggle("error", Boolean(isError));
+    screenHint.classList.remove("faded");
+    clearTimeout(screenHintTimer);
+    if (autoHideMs > 0) {
+      screenHintTimer = setTimeout(() => {
+        screenHint.classList.add("faded");
+      }, autoHideMs);
+    }
+  }
+
+  function flushTouchMoves() {
+    touchMoveRafId = null;
+    if (pendingTouchMoves.size === 0) return;
+    for (const [pointerId, point] of pendingTouchMoves) {
+      send({ t: "tm", id: pointerId, ...point });
+    }
+    pendingTouchMoves.clear();
+  }
+
+  function spawnScreenRipple(clientX, clientY) {
+    const rect = screenView.getBoundingClientRect();
+    let x = clientX - rect.left;
+    let y = clientY - rect.top;
+    if (isManualLandscapeActive()) {
+      x = clientY - rect.top;
+      y = rect.right - clientX;
+    }
+    const ripple = document.createElement("span");
+    ripple.className = "pad-ripple";
+    ripple.style.left = `${x}px`;
+    ripple.style.top = `${y}px`;
+    screenView.appendChild(ripple);
+    ripple.addEventListener("animationend", () => ripple.remove(), { once: true });
+    setTimeout(() => ripple.remove(), 400);
+  }
 
   function requestNativeTouch() {
     if (!screenViewOpen || !ws || ws.readyState !== WebSocket.OPEN) return;
+    screenMouseFallback = false;
     nativeTouchReady = false;
+    showScreenHint("Подключение сенсорного экрана Windows...", false, 0);
     send({ t: "ti" });
     clearTimeout(screenTouchInitTimer);
     screenTouchInitTimer = setTimeout(() => {
       if (screenViewOpen && !nativeTouchReady) {
         screenMouseFallback = true;
-        screenHint.textContent = "Режим курсора экрана (касания и перетаскивание)";
-        screenHint.classList.remove("error");
+        showScreenHint("Режим курсора экрана (перезапусти сервер для мультитача)", false, 3200);
       }
     }, 2500);
   }
@@ -904,6 +955,7 @@
     if (!point) return;
 
     event.preventDefault();
+    spawnScreenRipple(event.clientX, event.clientY);
     if (screenMouseFallback) {
       if (screenPointerId !== null) return;
       screenPointerId = event.pointerId;
@@ -912,6 +964,10 @@
       send({ t: "ma", x: point.x, y: point.y });
       send({ t: "md", b: "left" });
       return;
+    }
+    if (touchMoveRafId !== null) {
+      cancelAnimationFrame(touchMoveRafId);
+      flushTouchMoves();
     }
     screenPointers.set(event.pointerId, point);
     screenView.setPointerCapture(event.pointerId);
@@ -940,12 +996,16 @@
       }
       return;
     }
-    if (!screenPointers.has(event.pointerId)) return;
+    const prevPoint = screenPointers.get(event.pointerId);
+    if (!prevPoint) return;
     event.preventDefault();
     const point = getScreenPoint(event);
-    if (point) {
+    if (point && (point.x !== prevPoint.x || point.y !== prevPoint.y)) {
       screenPointers.set(event.pointerId, point);
-      send({ t: "tm", id: event.pointerId, ...point });
+      pendingTouchMoves.set(event.pointerId, point);
+      if (touchMoveRafId === null) {
+        touchMoveRafId = requestAnimationFrame(flushTouchMoves);
+      }
     }
   });
 
@@ -953,6 +1013,10 @@
     if (screenMouseFallback) {
       releaseScreenPointer(event.pointerId);
       return;
+    }
+    if (touchMoveRafId !== null) {
+      cancelAnimationFrame(touchMoveRafId);
+      flushTouchMoves();
     }
     const previousPoint = screenPointers.get(event.pointerId);
     if (!previousPoint) return;
@@ -983,9 +1047,16 @@
     clearInterval(screenTouchHeartbeat);
     screenTouchHeartbeat = null;
     clearTimeout(screenTouchInitTimer);
+    clearTimeout(screenHintTimer);
     nativeTouchReady = false;
+    screenMouseFallback = false;
     screenViewOpen = false;
     clearTimeout(screenFrameTimer);
+    if (touchMoveRafId !== null) {
+      cancelAnimationFrame(touchMoveRafId);
+      touchMoveRafId = null;
+    }
+    pendingTouchMoves.clear();
     if (screenFetchController) {
       screenFetchController.abort();
       screenFetchController = null;
@@ -1012,6 +1083,7 @@
       stopScreenViewer();
       screenView.classList.add("hidden");
       screenBtn.classList.remove("active");
+      if (zenScreenItem) zenScreenItem.classList.remove("active");
       document.body.classList.remove("mode-screen");
       document.body.classList.toggle("mode-keyboard", previousKeyboardOpen);
       keyboardBtn.classList.remove("hidden");
@@ -1030,6 +1102,7 @@
     document.body.classList.add("mode-screen");
     document.body.classList.remove("mode-keyboard");
     screenBtn.classList.add("active");
+    if (zenScreenItem) zenScreenItem.classList.add("active");
     keyboardBtn.classList.remove("active");
     keyboardBtn.classList.add("hidden");
     keyboardBar.classList.add("hidden");
@@ -1144,7 +1217,12 @@
         screenBtn.click();
       } else if (action === "keyboard") {
         closeZenMenu();
-        keyboardBtn.click();
+        if (screenViewOpen) {
+          screenBtn.click();
+        }
+        if (keyboardBar && keyboardBar.classList.contains("hidden")) {
+          keyboardBtn.click();
+        }
       } else if (action === "drag") {
         setDragLock(!dragLocked);
         closeZenMenu();
