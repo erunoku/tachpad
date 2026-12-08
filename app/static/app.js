@@ -765,21 +765,54 @@
     let repeatTickTimer = null;
     let typedText = "";
     let prevNativeValue = "";
+    let siteCaretPos = 0;
+
+    function syncSiteCaretToInput() {
+      if (!typedPreview) return;
+      siteCaretPos = Math.max(0, Math.min(typedText.length, siteCaretPos));
+      if (activeKbdMode === "site") {
+        try {
+          typedPreview.setSelectionRange(siteCaretPos, siteCaretPos);
+        } catch (_) {}
+      }
+      if (siteCaretPos >= typedText.length) {
+        typedPreview.scrollLeft = typedPreview.scrollWidth;
+      }
+    }
 
     function updateTypedPreview(action, value = "") {
+      siteCaretPos = Math.max(0, Math.min(typedText.length, siteCaretPos));
       if (action === "text") {
-        typedText = typedText + value;
+        typedText = typedText.slice(0, siteCaretPos) + value + typedText.slice(siteCaretPos);
+        siteCaretPos += value.length;
       } else if (action === "space") {
-        typedText = typedText + " ";
+        typedText = typedText.slice(0, siteCaretPos) + " " + typedText.slice(siteCaretPos);
+        siteCaretPos += 1;
       } else if (action === "backspace") {
-        typedText = typedText.slice(0, -1);
+        if (siteCaretPos > 0) {
+          typedText = typedText.slice(0, siteCaretPos - 1) + typedText.slice(siteCaretPos);
+          siteCaretPos -= 1;
+        }
+      } else if (action === "delete") {
+        if (siteCaretPos < typedText.length) {
+          typedText = typedText.slice(0, siteCaretPos) + typedText.slice(siteCaretPos + 1);
+        }
+      } else if (action === "left") {
+        siteCaretPos = Math.max(0, siteCaretPos - 1);
+      } else if (action === "right") {
+        siteCaretPos = Math.min(typedText.length, siteCaretPos + 1);
+      } else if (action === "home") {
+        siteCaretPos = 0;
+      } else if (action === "end") {
+        siteCaretPos = typedText.length;
       } else if (action === "clear" || action === "enter" || action === "escape") {
         typedText = "";
+        siteCaretPos = 0;
       }
       prevNativeValue = typedText;
       if (typedPreview) {
         typedPreview.value = typedText;
-        typedPreview.scrollLeft = typedPreview.scrollWidth;
+        syncSiteCaretToInput();
       }
     }
 
@@ -800,24 +833,42 @@
         }
         prevNativeValue = nextValue;
         typedText = nextValue;
+        siteCaretPos = typedText.length;
       };
 
-      typedPreview.addEventListener("pointerdown", (e) => {
+      const syncLaptopCaretFromPreview = () => {
+        if (activeKbdMode !== "site") return;
+        const rawPos = typeof typedPreview.selectionStart === "number" ? typedPreview.selectionStart : typedText.length;
+        const nextPos = Math.max(0, Math.min(typedText.length, rawPos));
+        const delta = nextPos - siteCaretPos;
+        if (delta < 0) {
+          for (let i = 0; i < -delta; i++) {
+            send({ t: "key", k: "left" });
+          }
+        } else if (delta > 0) {
+          for (let i = 0; i < delta; i++) {
+            send({ t: "key", k: "right" });
+          }
+        }
+        siteCaretPos = nextPos;
+      };
+
+      typedPreview.addEventListener("pointerup", () => {
         if (activeKbdMode === "site") {
-          e.preventDefault();
-          typedPreview.blur();
+          requestAnimationFrame(syncLaptopCaretFromPreview);
         }
       });
 
-      typedPreview.addEventListener("focus", () => {
+      typedPreview.addEventListener("click", () => {
         if (activeKbdMode === "site") {
-          typedPreview.blur();
+          requestAnimationFrame(syncLaptopCaretFromPreview);
         }
       });
 
       typedPreview.addEventListener("input", (e) => {
         if (activeKbdMode === "site") {
           typedPreview.value = typedText;
+          syncSiteCaretToInput();
           return;
         }
         if (e.isComposing) return;
@@ -1364,11 +1415,13 @@
         switchKbdModeBtn.title = "Переключить на клавиатуру телефона";
       }
       if (typedPreview) {
-        typedPreview.readOnly = true;
-        typedPreview.tabIndex = -1;
+        typedPreview.readOnly = false;
+        typedPreview.tabIndex = 0;
         typedPreview.setAttribute("inputmode", "none");
-        typedPreview.placeholder = "Ввод с клавиатуры сайта...";
-        typedPreview.blur();
+        typedPreview.placeholder = "Ввод с клавиатуры сайта (нажми на текст, чтобы править)...";
+        siteCaretPos = typedText.length;
+        typedPreview.focus();
+        syncSiteCaretToInput();
       }
     };
 
