@@ -2468,18 +2468,24 @@
         isDoubleTapDrag = false;
         syncLeftButtonState();
       }
+      if (count >= 2) {
+        edgeScrolled = false;
+        twoFingerMode = null;
+        twoScrollAxis = null;
+        stopScrollMomentum();
+      }
       if (isTwoFingerDrag) {
         if (count > 2) {
           isTwoFingerDrag = false;
+          twoFingerDragUsed = false;
           dragAnchorTouchId = null;
           syncLeftButtonState();
         } else if (count === 2) {
           syncPrevTouches(padTouches);
           return;
         }
-      } else if (count === 2) {
-        twoFingerMode = null;
-        twoScrollAxis = null;
+      }
+      if (count === 2 && !isTwoFingerDrag) {
         pinchStepAccum = 0;
         if (!isExternalLeftHeld() && totalMove < 12 && isTapInLeftClickZone(lastTapClientX, lastTapClientY)) {
           const anchor = (primaryTouchId !== null && findTouchById(padTouches, primaryTouchId)) || padTouches[0];
@@ -2496,6 +2502,14 @@
           twoStartDist = Math.hypot(c0.x - c1.x, c0.y - c1.y);
         }
       } else if (count === 3) {
+        let sumCx = 0;
+        let sumCy = 0;
+        for (let i = 0; i < count; i++) {
+          sumCx += padTouches[i].clientX;
+          sumCy += padTouches[i].clientY;
+        }
+        lastTapClientX = sumCx / count;
+        lastTapClientY = sumCy / count;
         threeFingerDx = 0;
         threeFingerDy = 0;
         threeFingerFired = false;
@@ -2819,8 +2833,8 @@
         !edgeScrolled &&
         !longPressFired &&
         !threeFingerFired &&
-        duration < (maxFingers === 1 ? 240 : 300) &&
-        totalMove < (maxFingers === 1 ? 6 : maxFingers === 2 ? 28 : 24) &&
+        duration < (maxFingers === 1 ? 240 : maxFingers === 3 ? 350 : 300) &&
+        totalMove < (maxFingers === 1 ? 6 : maxFingers === 2 ? 28 : 32) &&
         (maxFingers !== 1 || !cursorMoved)
       ) {
         if (maxFingers === 1) {
@@ -2861,6 +2875,7 @@
           spawnPadRipple(lastTapClientX, lastTapClientY);
         }
       } else if (
+        maxFingers === 2 &&
         twoFingerMode === "scroll" &&
         now - lastScrollTime < 80 &&
         Math.hypot(scrollVelX, scrollVelY) > 6
@@ -2880,6 +2895,13 @@
 
   pad.addEventListener("touchcancel", (e) => {
     e.preventDefault();
+    if (
+      maxFingers === 3 &&
+      !threeFingerFired &&
+      Math.hypot(threeFingerDx, threeFingerDy) >= 18
+    ) {
+      triggerThreeFingerSwipe();
+    }
     cancelLongPress();
     cancelPendingSingleTap();
     cancelDoubleTapHold();
