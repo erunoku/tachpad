@@ -24,7 +24,11 @@
   const middleBtn = document.getElementById("middleBtn");
   const rightBtn = document.getElementById("rightBtn");
   const themeColorMeta = document.getElementById("themeColorMeta");
+  const zenControls = document.getElementById("zenControls");
   const zenFab = document.getElementById("zenFab");
+  const zenMenu = document.getElementById("zenMenu");
+  const zenDragItem = document.getElementById("zenDragItem");
+  const zenFullItem = document.getElementById("zenFullItem");
   const zenStatusDot = document.getElementById("zenStatusDot");
   const padSplitLeft = document.getElementById("padSplitLeft");
   const padSplitRight = document.getElementById("padSplitRight");
@@ -82,6 +86,7 @@
         btn.classList.toggle("active", btn.dataset.theme === theme);
       });
     }
+    closeZenMenu();
   }
 
   function loadSettings() {
@@ -155,7 +160,7 @@
       if (settings.layout === "split") {
         showBadge("Тап слева: ЛКМ • справа: ПКМ");
       } else if (settings.layout === "zen") {
-        showBadge("Весь экран: ЛКМ | ПКМ • ⚙ в углу");
+        showBadge("Весь экран: меню ⚙ в углу");
       }
     });
   }
@@ -343,6 +348,9 @@
     if (dragLocked === nextState) return;
     dragLocked = nextState;
     dragLockBtn.classList.toggle("active", dragLocked);
+    if (zenDragItem) {
+      zenDragItem.classList.toggle("active", dragLocked);
+    }
     send({ t: dragLocked ? "md" : "mu", b: "left" });
     haptic(15);
     showBadge(dragLocked ? "Drag Lock: ВКЛ" : "Drag Lock: ВЫКЛ");
@@ -1037,11 +1045,36 @@
   // --- Fullscreen (Landscape) & Settings Modal ---
   let manualLandscape = false;
 
+  function closeZenMenu() {
+    if (!zenMenu || !zenFab) return;
+    zenMenu.classList.add("hidden");
+    zenFab.classList.remove("open");
+    zenFab.setAttribute("aria-expanded", "false");
+  }
+
+  function toggleZenMenu() {
+    if (!zenMenu || !zenFab) return;
+    const willOpen = zenMenu.classList.contains("hidden");
+    zenMenu.classList.toggle("hidden", !willOpen);
+    zenFab.classList.toggle("open", willOpen);
+    zenFab.setAttribute("aria-expanded", willOpen ? "true" : "false");
+  }
+
+  function syncFullscreenState() {
+    const active = Boolean(document.fullscreenElement) || manualLandscape;
+    if (zenFullItem) {
+      zenFullItem.classList.toggle("active", active);
+    }
+  }
+
   function setManualLandscape(enabled) {
     manualLandscape = enabled;
     document.body.classList.toggle("manual-landscape", enabled);
     fullscreenBtn.classList.toggle("active", enabled);
+    syncFullscreenState();
   }
+
+  document.addEventListener("fullscreenchange", syncFullscreenState);
 
   fullscreenBtn.addEventListener("click", async () => {
     if (manualLandscape) {
@@ -1094,11 +1127,43 @@
   });
 
   if (zenFab) {
-    zenFab.addEventListener("click", () => {
-      settingsModal.classList.remove("hidden");
-      haptic(10);
+    zenFab.addEventListener("click", (e) => {
+      e.stopPropagation();
+      toggleZenMenu();
+      haptic(8);
     });
   }
+
+  if (zenMenu) {
+    zenMenu.addEventListener("click", (e) => {
+      const item = e.target.closest("[data-zen-action]");
+      if (!item) return;
+      const action = item.dataset.zenAction;
+      if (action === "screen") {
+        closeZenMenu();
+        screenBtn.click();
+      } else if (action === "keyboard") {
+        closeZenMenu();
+        keyboardBtn.click();
+      } else if (action === "drag") {
+        setDragLock(!dragLocked);
+        closeZenMenu();
+      } else if (action === "fullscreen") {
+        closeZenMenu();
+        fullscreenBtn.click();
+      } else if (action === "settings") {
+        closeZenMenu();
+        settingsModal.classList.remove("hidden");
+        haptic(10);
+      }
+    });
+  }
+
+  document.addEventListener("pointerdown", (e) => {
+    if (zenMenu && !zenMenu.classList.contains("hidden") && zenControls && !zenControls.contains(e.target)) {
+      closeZenMenu();
+    }
+  });
 
   closeSettingsBtn.addEventListener("click", () => {
     settingsModal.classList.add("hidden");
