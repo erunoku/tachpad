@@ -210,12 +210,20 @@ def create_app(
         recv_task = asyncio.create_task(_recv_loop())
         last_fingerprint: object = None
         last_change_at = 0.0
+        last_sent_at = 0.0
         needs_sharp = False
         try:
             while not stop_event.is_set():
                 await ack_event.wait()
                 if stop_event.is_set():
                     break
+
+                now = time.monotonic()
+                since_sent = now - last_sent_at
+                if since_sent < 0.045:
+                    await asyncio.sleep(0.045 - since_sent)
+                    if stop_event.is_set():
+                        break
 
                 if screen_capture_fn is capture_screen_frame:
                     shot, monitor, fingerprint = await run_in_threadpool(capture_screen_raw)
@@ -226,23 +234,24 @@ def create_app(
                         needs_sharp = False
                         last_fingerprint = fingerprint
                     elif fingerprint != last_fingerprint:
-                        fast_w = target_w if target_q >= 93 else min(target_w, 1920)
-                        fast_q = max(78, target_q - 6)
+                        fast_w = min(target_w, 1600)
+                        fast_q = min(target_q, 78)
                         frame = await run_in_threadpool(_encode_shot, shot, monitor, fast_w, fast_q, True)
                         last_fingerprint = fingerprint
                         last_change_at = now
                         needs_sharp = (fast_w < target_w or fast_q < target_q)
-                    elif needs_sharp and now - last_change_at >= 0.08:
+                    elif needs_sharp and now - last_change_at >= 0.22:
                         frame = await run_in_threadpool(_encode_shot, shot, monitor, target_w, target_q, False)
                         needs_sharp = False
                     else:
-                        await asyncio.sleep(0.03)
+                        await asyncio.sleep(0.035)
                         continue
                 else:
                     frame = await run_in_threadpool(screen_capture_fn)
                     force_refresh = False
 
                 ack_event.clear()
+                last_sent_at = time.monotonic()
                 header = struct.pack("<iiii", frame.left, frame.top, frame.width, frame.height)
                 await websocket.send_bytes(header + frame.data)
         except WebSocketDisconnect:

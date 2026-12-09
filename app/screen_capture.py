@@ -11,8 +11,8 @@ import zlib
 import mss
 from PIL import Image, ImageDraw
 
-MAX_WIDTH = 3840
-JPEG_QUALITY = 95
+MAX_WIDTH = 1920
+JPEG_QUALITY = 88
 _thread_local = threading.local()
 _CURSOR_SHOWING = 0x00000001
 

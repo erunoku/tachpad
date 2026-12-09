@@ -85,9 +85,9 @@
   const VALID_CLICK_ZONES = new Set(["bottom", "full"]);
   const VALID_SCREEN_QUALITIES = new Set(["smooth", "balanced", "sharp"]);
   const SCREEN_QUALITY_PARAMS = {
-    smooth: { w: 1600, q: 84 },
-    balanced: { w: 1920, q: 90 },
-    sharp: { w: 3840, q: 95 },
+    smooth: { w: 1280, q: 76 },
+    balanced: { w: 1600, q: 84 },
+    sharp: { w: 1920, q: 92 },
   };
   const VALID_DEFAULT_KBDS = new Set(["ask", "site", "phone", "voice"]);
   const VOICE_LANGS = ["ru-RU", "en-US", "kk-KZ"];
@@ -105,7 +105,7 @@
     naturalScroll: true,
     vibrate: true,
     threeFingerAction: "windows",
-    screenQuality: "sharp",
+    screenQuality: "balanced",
     layout: "classic",
     theme: "dark",
     buttonsStyle: "cutout",
@@ -1862,7 +1862,11 @@
       const blob = new Blob([event.data.slice(16)], { type: "image/jpeg" });
       displayScreenBlob(blob, bounds, () => {
         if (screenWs === sock && sock.readyState === WebSocket.OPEN) {
-          sock.send("next");
+          requestAnimationFrame(() => {
+            if (screenWs === sock && sock.readyState === WebSocket.OPEN) {
+              sock.send("next");
+            }
+          });
         }
       });
     };
