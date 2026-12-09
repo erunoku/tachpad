@@ -1885,11 +1885,7 @@
       const blob = new Blob([event.data.slice(16)], { type: "image/jpeg" });
       displayScreenBlob(blob, bounds, () => {
         if (screenWs === sock && sock.readyState === WebSocket.OPEN) {
-          requestAnimationFrame(() => {
-            if (screenWs === sock && sock.readyState === WebSocket.OPEN) {
-              sock.send("next");
-            }
-          });
+          sock.send("next");
         }
       });
     };
@@ -1920,77 +1916,7 @@
     }
     closeScreenWs();
     closeWebRtcScreen();
-
-    if (!window.RTCPeerConnection || !screenVideo || location.hostname.endsWith("github.io")) {
-      startScreenWsStream();
-      return;
-    }
-
-    const pc = new RTCPeerConnection({
-      iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
-    });
-    screenPc = pc;
-    let videoStarted = false;
-
-    const fallbackToWs = () => {
-      if (screenPc !== pc) return;
-      closeWebRtcScreen();
-      if (screenViewOpen && document.visibilityState !== "hidden") {
-        startScreenWsStream();
-      }
-    };
-
-    screenRtcTimer = setTimeout(() => {
-      if (!videoStarted) {
-        fallbackToWs();
-      }
-    }, 3500);
-
-    pc.ontrack = (event) => {
-      if (screenPc !== pc || !screenViewOpen) return;
-      const stream = (event.streams && event.streams[0]) || new MediaStream([event.track]);
-      screenVideo.srcObject = stream;
-      screenVideo.onloadedmetadata = () => {
-        if (screenPc !== pc || !screenViewOpen) return;
-        videoStarted = true;
-        clearTimeout(screenRtcTimer);
-        screenRtcTimer = null;
-        screenMessage.classList.add("hidden");
-        screenImage.classList.add("hidden");
-        screenVideo.classList.remove("hidden");
-        screenVideo.play().catch(() => {});
-      };
-    };
-
-    pc.onconnectionstatechange = () => {
-      if (screenPc !== pc) return;
-      if (pc.connectionState === "failed" || pc.connectionState === "closed" || pc.connectionState === "disconnected") {
-        fallbackToWs();
-      }
-    };
-
-    try {
-      pc.addTransceiver("video", { direction: "recvonly" });
-      const offer = await pc.createOffer();
-      await pc.setLocalDescription(offer);
-      const sq = SCREEN_QUALITY_PARAMS[settings.screenQuality] || SCREEN_QUALITY_PARAMS.balanced;
-      const response = await fetch("./webrtc/offer", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sdp: offer.sdp, type: offer.type, w: sq.w }),
-      });
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-      const answer = await response.json();
-      if (screenPc !== pc || !screenViewOpen) return;
-      if (answer.bounds) {
-        screenBounds = answer.bounds;
-      }
-      await pc.setRemoteDescription(new RTCSessionDescription({ sdp: answer.sdp, type: answer.type }));
-    } catch (_) {
-      fallbackToWs();
-    }
+    startScreenWsStream();
   }
 
   async function loadScreenFrame() {

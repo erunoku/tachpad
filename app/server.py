@@ -241,15 +241,15 @@ def create_app(
 
                 now = time.monotonic()
                 since_sent = now - last_sent_at
-                if since_sent < 0.045:
-                    await asyncio.sleep(0.045 - since_sent)
+                if since_sent < 0.025:
+                    await asyncio.sleep(0.025 - since_sent)
                     if stop_event.is_set():
                         break
 
                 if screen_capture_fn is capture_screen_frame:
                     shot, monitor, fingerprint = await run_in_threadpool(capture_screen_raw)
                     if not force_refresh and fingerprint == last_fingerprint:
-                        await asyncio.sleep(0.035)
+                        await asyncio.sleep(0.02)
                         continue
                     frame = await run_in_threadpool(_encode_shot, shot, monitor, target_w, target_q, False)
                     force_refresh = False
