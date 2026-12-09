@@ -1209,6 +1209,7 @@ body[data-buttons-style="cutout"]:not(.mode-keyboard):not(.mode-phone-kbd) .butt
 
 .zen-controls {
   display: flex;
+}
 
 body[data-layout="zen"]:not(.mode-keyboard):not(.mode-phone-kbd) .app {
   padding: 0;
