@@ -1,15 +1,70 @@
 """Capture the primary display as a JPEG frame."""
 
+import ctypes
+from ctypes import wintypes
 from dataclasses import dataclass
 from io import BytesIO
+import sys
 import threading
 
 import mss
-from PIL import Image
+from PIL import Image, ImageDraw
 
 MAX_WIDTH = 3840
 JPEG_QUALITY = 95
 _thread_local = threading.local()
+_CURSOR_SHOWING = 0x00000001
+
+
+class _POINT(ctypes.Structure):
+    _fields_ = [("x", wintypes.LONG), ("y", wintypes.LONG)]
+
+
+class _CURSORINFO(ctypes.Structure):
+    _fields_ = [
+        ("cbSize", wintypes.DWORD),
+        ("flags", wintypes.DWORD),
+        ("hCursor", wintypes.HANDLE),
+        ("ptScreenPos", _POINT),
+    ]
+
+
+def _get_cursor_position() -> tuple[int, int] | None:
+    """Return current desktop cursor coordinates if visible on Windows."""
+    if sys.platform != "win32":
+        return None
+    try:
+        user32 = ctypes.windll.user32
+        info = _CURSORINFO(cbSize=ctypes.sizeof(_CURSORINFO))
+        if user32.GetCursorInfo(ctypes.byref(info)):
+            if not (info.flags & _CURSOR_SHOWING):
+                return None
+            return (int(info.ptScreenPos.x), int(info.ptScreenPos.y))
+        pt = _POINT()
+        if user32.GetCursorPos(ctypes.byref(pt)):
+            return (int(pt.x), int(pt.y))
+    except OSError:
+        return None
+    return None
+
+
+def _draw_cursor(image: Image.Image, rel_x: int, rel_y: int) -> None:
+    """Draw a crisp pointer arrow at (rel_x, rel_y) on the captured frame."""
+    if not (0 <= rel_x < image.width and 0 <= rel_y < image.height):
+        return
+    scale = max(1.0, image.width / 1920.0)
+    arrow_pts = [
+        (0, 0),
+        (0, 22),
+        (5, 17),
+        (9, 25),
+        (12, 23),
+        (8, 15),
+        (15, 15),
+    ]
+    poly = [(rel_x + round(px * scale), rel_y + round(py * scale)) for px, py in arrow_pts]
+    draw = ImageDraw.Draw(image)
+    draw.polygon(poly, fill=(255, 255, 255), outline=(0, 0, 0), width=max(1, round(1.5 * scale)))
 
 
 @dataclass(frozen=True)
@@ -49,6 +104,9 @@ def capture_screen_frame(
     target_quality = max(45, min(95, jpeg_quality)) if jpeg_quality is not None else JPEG_QUALITY
 
     image = Image.frombytes("RGB", shot.size, shot.bgra, "raw", "BGRX")
+    cursor = _get_cursor_position()
+    if cursor is not None:
+        _draw_cursor(image, cursor[0] - monitor["left"], cursor[1] - monitor["top"])
     if image.width > target_width:
         height = round(image.height * target_width / image.width)
         resample = Image.Resampling.LANCZOS if target_width >= 1920 else Image.Resampling.BICUBIC
