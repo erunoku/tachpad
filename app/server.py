@@ -226,13 +226,13 @@ def create_app(
                         needs_sharp = False
                         last_fingerprint = fingerprint
                     elif fingerprint != last_fingerprint:
-                        fast_w = min(target_w, 1440)
-                        fast_q = min(target_q, 76)
+                        fast_w = target_w if target_q >= 93 else min(target_w, 1920)
+                        fast_q = max(78, target_q - 6)
                         frame = await run_in_threadpool(_encode_shot, shot, monitor, fast_w, fast_q, True)
                         last_fingerprint = fingerprint
                         last_change_at = now
                         needs_sharp = (fast_w < target_w or fast_q < target_q)
-                    elif needs_sharp and now - last_change_at >= 0.14:
+                    elif needs_sharp and now - last_change_at >= 0.08:
                         frame = await run_in_threadpool(_encode_shot, shot, monitor, target_w, target_q, False)
                         needs_sharp = False
                     else:

@@ -107,7 +107,7 @@ def _encode_shot(
         image = image.resize((target_width, height), resample)
 
     output = BytesIO()
-    subsampling = 2 if fast_mode or target_quality < 80 else 0
+    subsampling = 0 if target_quality >= 78 else 2
     image.save(output, format="JPEG", quality=target_quality, subsampling=subsampling)
     return ScreenFrame(
         data=output.getvalue(),
