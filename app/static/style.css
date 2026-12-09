@@ -252,11 +252,13 @@ body.mode-keyboard .text-bar-btn.enter-btn {
   touch-action: none;
 }
 
-.screen-view img {
+.screen-view img,
+.screen-view video {
   display: block;
   width: 100%;
   height: 100%;
   object-fit: contain;
+  pointer-events: none;
 }
 
 .screen-message {

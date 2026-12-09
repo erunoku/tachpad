@@ -10,12 +10,13 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from app.screen_capture import MAX_WIDTH, JPEG_QUALITY, ScreenFrame, _encode_shot, capture_screen_frame, capture_screen_raw
+from app.webrtc_screen import WEBRTC_AVAILABLE, WebRtcScreenManager
 from app.win_input import WinInputController
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -90,6 +91,11 @@ def create_app(
     application = FastAPI(title="Phone Touchpad", version="1.0.0")
     application.state.controller = ctrl
     active_sockets: set[WebSocket] = set()
+    webrtc_manager = WebRtcScreenManager()
+
+    @application.on_event("shutdown")
+    async def on_shutdown() -> None:
+        await webrtc_manager.close_all()
 
     application.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
@@ -136,6 +142,23 @@ def create_app(
                 "X-Screen-Height": str(frame.height),
             },
         )
+
+    @application.post("/webrtc/offer", include_in_schema=False)
+    async def webrtc_offer(request: Request) -> JSONResponse:
+        if not WEBRTC_AVAILABLE:
+            raise HTTPException(status_code=501, detail="WebRTC unavailable")
+        payload = await request.json()
+        sdp = str(payload.get("sdp", ""))
+        sdp_type = str(payload.get("type", "offer"))
+        raw_w = payload.get("w")
+        max_width = int(raw_w) if isinstance(raw_w, (int, float)) else 1600
+        if not sdp:
+            raise HTTPException(status_code=400, detail="Missing SDP offer")
+        try:
+            answer = await webrtc_manager.handle_offer(sdp=sdp, sdp_type=sdp_type, max_width=max_width)
+        except Exception as exc:
+            raise HTTPException(status_code=500, detail=str(exc)) from exc
+        return JSONResponse(answer)
 
     @application.websocket("/ws")
     async def websocket_endpoint(websocket: WebSocket) -> None:

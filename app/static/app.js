@@ -22,6 +22,7 @@
   const buttonsRow = document.querySelector(".buttons-row");
   const screenBtn = document.getElementById("screenBtn");
   const screenView = document.getElementById("screenView");
+  const screenVideo = document.getElementById("screenVideo");
   const screenImage = document.getElementById("screenImage");
   const screenMessage = document.getElementById("screenMessage");
   const screenHint = document.getElementById("screenHint");
@@ -301,8 +302,10 @@
     screenQualitySelect.addEventListener("change", () => {
       settings.screenQuality = screenQualitySelect.value;
       saveSettings();
-      if (screenWs && screenWs.readyState === WebSocket.OPEN) {
-        const sq = SCREEN_QUALITY_PARAMS[settings.screenQuality] || SCREEN_QUALITY_PARAMS.sharp;
+      if (screenPc) {
+        startScreenStream();
+      } else if (screenWs && screenWs.readyState === WebSocket.OPEN) {
+        const sq = SCREEN_QUALITY_PARAMS[settings.screenQuality] || SCREEN_QUALITY_PARAMS.balanced;
         screenWs.send(JSON.stringify({ w: sq.w, q: sq.q }));
       }
     });
@@ -1676,6 +1679,8 @@
   let screenFetchController = null;
   let screenWs = null;
   let screenWsRetryTimer = null;
+  let screenPc = null;
+  let screenRtcTimer = null;
   let screenFrameUrl = null;
   let screenBounds = null;
   const screenPointers = new Map();
@@ -1778,6 +1783,7 @@
     screenMessage.textContent = message;
     screenMessage.classList.remove("hidden");
     screenImage.classList.add("hidden");
+    if (screenVideo) screenVideo.classList.add("hidden");
   }
 
   function getScreenWsUrl() {
@@ -1827,7 +1833,24 @@
     }
   }
 
-  function startScreenStream() {
+  function closeWebRtcScreen() {
+    clearTimeout(screenRtcTimer);
+    screenRtcTimer = null;
+    if (screenPc) {
+      const pc = screenPc;
+      screenPc = null;
+      pc.ontrack = null;
+      pc.onconnectionstatechange = null;
+      try { pc.close(); } catch (_) {}
+    }
+    if (screenVideo) {
+      screenVideo.pause();
+      screenVideo.srcObject = null;
+      screenVideo.classList.add("hidden");
+    }
+  }
+
+  function startScreenWsStream() {
     if (!screenViewOpen || document.visibilityState === "hidden") return;
     clearTimeout(screenFrameTimer);
     if (screenFetchController) {
@@ -1878,7 +1901,7 @@
       if (!gotFirstFrame) {
         loadScreenFrame();
       } else {
-        screenWsRetryTimer = setTimeout(startScreenStream, 400);
+        screenWsRetryTimer = setTimeout(startScreenWsStream, 400);
       }
     };
 
@@ -1886,6 +1909,88 @@
       if (screenWs !== sock) return;
       try { sock.close(); } catch (_) {}
     };
+  }
+
+  async function startScreenStream() {
+    if (!screenViewOpen || document.visibilityState === "hidden") return;
+    clearTimeout(screenFrameTimer);
+    if (screenFetchController) {
+      screenFetchController.abort();
+      screenFetchController = null;
+    }
+    closeScreenWs();
+    closeWebRtcScreen();
+
+    if (!window.RTCPeerConnection || !screenVideo || location.hostname.endsWith("github.io")) {
+      startScreenWsStream();
+      return;
+    }
+
+    const pc = new RTCPeerConnection({
+      iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
+    });
+    screenPc = pc;
+    let videoStarted = false;
+
+    const fallbackToWs = () => {
+      if (screenPc !== pc) return;
+      closeWebRtcScreen();
+      if (screenViewOpen && document.visibilityState !== "hidden") {
+        startScreenWsStream();
+      }
+    };
+
+    screenRtcTimer = setTimeout(() => {
+      if (!videoStarted) {
+        fallbackToWs();
+      }
+    }, 3500);
+
+    pc.ontrack = (event) => {
+      if (screenPc !== pc || !screenViewOpen) return;
+      const stream = (event.streams && event.streams[0]) || new MediaStream([event.track]);
+      screenVideo.srcObject = stream;
+      screenVideo.onloadedmetadata = () => {
+        if (screenPc !== pc || !screenViewOpen) return;
+        videoStarted = true;
+        clearTimeout(screenRtcTimer);
+        screenRtcTimer = null;
+        screenMessage.classList.add("hidden");
+        screenImage.classList.add("hidden");
+        screenVideo.classList.remove("hidden");
+        screenVideo.play().catch(() => {});
+      };
+    };
+
+    pc.onconnectionstatechange = () => {
+      if (screenPc !== pc) return;
+      if (pc.connectionState === "failed" || pc.connectionState === "closed" || pc.connectionState === "disconnected") {
+        fallbackToWs();
+      }
+    };
+
+    try {
+      pc.addTransceiver("video", { direction: "recvonly" });
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      const sq = SCREEN_QUALITY_PARAMS[settings.screenQuality] || SCREEN_QUALITY_PARAMS.balanced;
+      const response = await fetch("./webrtc/offer", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sdp: offer.sdp, type: offer.type, w: sq.w }),
+      });
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+      const answer = await response.json();
+      if (screenPc !== pc || !screenViewOpen) return;
+      if (answer.bounds) {
+        screenBounds = answer.bounds;
+      }
+      await pc.setRemoteDescription(new RTCSessionDescription({ sdp: answer.sdp, type: answer.type }));
+    } catch (_) {
+      fallbackToWs();
+    }
   }
 
   async function loadScreenFrame() {
@@ -1969,9 +2074,14 @@
   }
 
   function getScreenPoint(event) {
-    if (!screenBounds || screenImage.classList.contains("hidden")) return null;
+    const activeMedia = screenVideo && !screenVideo.classList.contains("hidden")
+      ? screenVideo
+      : !screenImage.classList.contains("hidden")
+        ? screenImage
+        : null;
+    if (!screenBounds || !activeMedia) return null;
 
-    const rect = screenImage.getBoundingClientRect();
+    const rect = activeMedia.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return null;
     let localX = event.clientX - rect.left;
     let localY = event.clientY - rect.top;
@@ -2366,6 +2476,7 @@
     screenViewOpen = false;
     clearTimeout(screenFrameTimer);
     closeScreenWs();
+    closeWebRtcScreen();
     if (touchMoveRafId !== null) {
       cancelAnimationFrame(touchMoveRafId);
       touchMoveRafId = null;
@@ -3468,6 +3579,7 @@
       }
     } else {
       closeScreenWs();
+      closeWebRtcScreen();
       resetTouchState();
     }
   });
@@ -3489,6 +3601,7 @@
   });
   window.addEventListener("pagehide", () => {
     closeScreenWs();
+    closeWebRtcScreen();
     resetTouchState();
   });
 
