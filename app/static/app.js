@@ -301,6 +301,10 @@
     screenQualitySelect.addEventListener("change", () => {
       settings.screenQuality = screenQualitySelect.value;
       saveSettings();
+      if (screenWs && screenWs.readyState === WebSocket.OPEN) {
+        const sq = SCREEN_QUALITY_PARAMS[settings.screenQuality] || SCREEN_QUALITY_PARAMS.sharp;
+        screenWs.send(JSON.stringify({ w: sq.w, q: sq.q }));
+      }
     });
   }
 
@@ -1670,6 +1674,8 @@
   let previousKeyboardMode = null;
   let screenFrameTimer = null;
   let screenFetchController = null;
+  let screenWs = null;
+  let screenWsRetryTimer = null;
   let screenFrameUrl = null;
   let screenBounds = null;
   const screenPointers = new Map();
@@ -1772,6 +1778,110 @@
     screenMessage.textContent = message;
     screenMessage.classList.remove("hidden");
     screenImage.classList.add("hidden");
+  }
+
+  function getScreenWsUrl() {
+    if (location.hostname.endsWith("github.io")) return null;
+    const proto = location.protocol === "https:" ? "wss:" : "ws:";
+    const sq = SCREEN_QUALITY_PARAMS[settings.screenQuality] || SCREEN_QUALITY_PARAMS.sharp;
+    return `${proto}//${location.host}/ws/screen?w=${sq.w}&q=${sq.q}`;
+  }
+
+  function displayScreenBlob(blob, bounds, onDisplayed) {
+    const frameUrl = URL.createObjectURL(blob);
+    if (!screenViewOpen) {
+      URL.revokeObjectURL(frameUrl);
+      return;
+    }
+    screenBounds = bounds;
+    const previousUrl = screenFrameUrl;
+    screenFrameUrl = frameUrl;
+    screenImage.onload = () => {
+      if (previousUrl) URL.revokeObjectURL(previousUrl);
+      screenMessage.classList.add("hidden");
+      screenImage.classList.remove("hidden");
+      if (onDisplayed) onDisplayed();
+    };
+    screenImage.onerror = () => {
+      URL.revokeObjectURL(frameUrl);
+      if (screenFrameUrl === frameUrl) {
+        screenFrameUrl = null;
+      }
+      showScreenError("Не удалось отобразить экран ноутбука.");
+      if (onDisplayed) onDisplayed(true);
+    };
+    screenImage.src = frameUrl;
+  }
+
+  function closeScreenWs() {
+    clearTimeout(screenWsRetryTimer);
+    screenWsRetryTimer = null;
+    if (screenWs) {
+      const sock = screenWs;
+      screenWs = null;
+      sock.onopen = null;
+      sock.onmessage = null;
+      sock.onclose = null;
+      sock.onerror = null;
+      try { sock.close(); } catch (_) {}
+    }
+  }
+
+  function startScreenStream() {
+    if (!screenViewOpen || document.visibilityState === "hidden") return;
+    clearTimeout(screenFrameTimer);
+    if (screenFetchController) {
+      screenFetchController.abort();
+      screenFetchController = null;
+    }
+    closeScreenWs();
+
+    const wsUrl = getScreenWsUrl();
+    if (!wsUrl) {
+      loadScreenFrame();
+      return;
+    }
+
+    let gotFirstFrame = false;
+    const sock = new WebSocket(wsUrl);
+    sock.binaryType = "arraybuffer";
+    screenWs = sock;
+
+    sock.onmessage = (event) => {
+      if (screenWs !== sock || !screenViewOpen) return;
+      if (!(event.data instanceof ArrayBuffer) || event.data.byteLength <= 16) return;
+      gotFirstFrame = true;
+      const view = new DataView(event.data, 0, 16);
+      const bounds = {
+        left: view.getInt32(0, true),
+        top: view.getInt32(4, true),
+        width: view.getInt32(8, true),
+        height: view.getInt32(12, true),
+      };
+      if (bounds.width <= 0 || bounds.height <= 0) return;
+      const blob = new Blob([event.data.slice(16)], { type: "image/jpeg" });
+      displayScreenBlob(blob, bounds, () => {
+        if (screenWs === sock && sock.readyState === WebSocket.OPEN) {
+          sock.send("next");
+        }
+      });
+    };
+
+    sock.onclose = () => {
+      if (screenWs !== sock) return;
+      screenWs = null;
+      if (!screenViewOpen || document.visibilityState === "hidden") return;
+      if (!gotFirstFrame) {
+        loadScreenFrame();
+      } else {
+        screenWsRetryTimer = setTimeout(startScreenStream, 400);
+      }
+    };
+
+    sock.onerror = () => {
+      if (screenWs !== sock) return;
+      try { sock.close(); } catch (_) {}
+    };
   }
 
   async function loadScreenFrame() {
@@ -2251,6 +2361,7 @@
     screenMouseFallback = false;
     screenViewOpen = false;
     clearTimeout(screenFrameTimer);
+    closeScreenWs();
     if (touchMoveRafId !== null) {
       cancelAnimationFrame(touchMoveRafId);
       touchMoveRafId = null;
@@ -2312,7 +2423,7 @@
     screenView.classList.remove("hidden");
     showScreenError("Подключение к экрану ноутбука...");
     requestNativeTouch();
-    loadScreenFrame();
+    startScreenStream();
   });
 
   // --- Fullscreen (Landscape) & Settings Modal ---
@@ -3346,12 +3457,13 @@
       ensureConnected();
       if (screenViewOpen) {
         clearTimeout(screenFrameTimer);
-        loadScreenFrame();
+        startScreenStream();
         if (!nativeTouchReady) {
           requestNativeTouch();
         }
       }
     } else {
+      closeScreenWs();
       resetTouchState();
     }
   });
@@ -3365,13 +3477,16 @@
     ensureConnected();
     if (screenViewOpen) {
       clearTimeout(screenFrameTimer);
-      loadScreenFrame();
+      startScreenStream();
       if (!nativeTouchReady) {
         requestNativeTouch();
       }
     }
   });
-  window.addEventListener("pagehide", resetTouchState);
+  window.addEventListener("pagehide", () => {
+    closeScreenWs();
+    resetTouchState();
+  });
 
   // Prevent iOS Safari pinch/double-tap page zoom outside modals
   document.addEventListener("gesturestart", (e) => {

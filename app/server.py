@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
+import struct
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -12,7 +15,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from app.screen_capture import ScreenFrame, capture_screen_frame
+from app.screen_capture import MAX_WIDTH, JPEG_QUALITY, ScreenFrame, _encode_shot, capture_screen_frame, capture_screen_raw
 from app.win_input import WinInputController
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -163,6 +166,94 @@ def create_app(
                     ctrl.release_all()
                 except OSError:
                     pass
+
+    @application.websocket("/ws/screen")
+    async def screen_websocket(
+        websocket: WebSocket,
+        w: int | None = None,
+        q: int | None = None,
+    ) -> None:
+        await websocket.accept()
+        target_w = max(640, min(3840, w)) if w is not None else MAX_WIDTH
+        target_q = max(45, min(95, q)) if q is not None else JPEG_QUALITY
+        ack_event = asyncio.Event()
+        ack_event.set()
+        stop_event = asyncio.Event()
+        force_refresh = True
+
+        async def _recv_loop() -> None:
+            nonlocal target_w, target_q, force_refresh
+            try:
+                while True:
+                    raw = await websocket.receive_text()
+                    if raw == "next":
+                        ack_event.set()
+                        continue
+                    try:
+                        cfg = json.loads(raw)
+                    except json.JSONDecodeError:
+                        continue
+                    if isinstance(cfg, dict):
+                        if isinstance(cfg.get("w"), (int, float)):
+                            target_w = max(640, min(3840, int(cfg["w"])))
+                            force_refresh = True
+                        if isinstance(cfg.get("q"), (int, float)):
+                            target_q = max(45, min(95, int(cfg["q"])))
+                            force_refresh = True
+                        ack_event.set()
+            except WebSocketDisconnect:
+                pass
+            finally:
+                stop_event.set()
+                ack_event.set()
+
+        recv_task = asyncio.create_task(_recv_loop())
+        last_fingerprint: object = None
+        last_change_at = 0.0
+        needs_sharp = False
+        try:
+            while not stop_event.is_set():
+                await ack_event.wait()
+                if stop_event.is_set():
+                    break
+
+                if screen_capture_fn is capture_screen_frame:
+                    shot, monitor, fingerprint = await run_in_threadpool(capture_screen_raw)
+                    now = time.monotonic()
+                    if force_refresh:
+                        frame = await run_in_threadpool(_encode_shot, shot, monitor, target_w, target_q, False)
+                        force_refresh = False
+                        needs_sharp = False
+                        last_fingerprint = fingerprint
+                    elif fingerprint != last_fingerprint:
+                        fast_w = min(target_w, 1440)
+                        fast_q = min(target_q, 76)
+                        frame = await run_in_threadpool(_encode_shot, shot, monitor, fast_w, fast_q, True)
+                        last_fingerprint = fingerprint
+                        last_change_at = now
+                        needs_sharp = (fast_w < target_w or fast_q < target_q)
+                    elif needs_sharp and now - last_change_at >= 0.14:
+                        frame = await run_in_threadpool(_encode_shot, shot, monitor, target_w, target_q, False)
+                        needs_sharp = False
+                    else:
+                        await asyncio.sleep(0.03)
+                        continue
+                else:
+                    frame = await run_in_threadpool(screen_capture_fn)
+                    force_refresh = False
+
+                ack_event.clear()
+                header = struct.pack("<iiii", frame.left, frame.top, frame.width, frame.height)
+                await websocket.send_bytes(header + frame.data)
+        except WebSocketDisconnect:
+            pass
+        finally:
+            stop_event.set()
+            recv_task.cancel()
+            try:
+                await recv_task
+            except asyncio.CancelledError:
+                pass
 
     application.mount("/", StaticFiles(directory=str(STATIC_DIR), html=True), name="static_root")
     return application
