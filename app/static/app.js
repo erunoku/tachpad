@@ -438,24 +438,21 @@
     return Math.round(value * 100) / 100;
   }
 
-  function scheduleFlush() {
-    if (!flushScheduled) {
-      flushScheduled = true;
-      requestAnimationFrame(flushMotion);
-    }
-  }
-
-  function flushMotion() {
-    flushScheduled = false;
+  function flushMotion(force = false) {
     if (!ws || ws.readyState !== WebSocket.OPEN) return;
-    if (ws.bufferedAmount > 4096) {
+    if (!force && ws.bufferedAmount > 384) {
       if (
-        Math.abs(pendingMoveDx) > 0.01 ||
-        Math.abs(pendingMoveDy) > 0.01 ||
-        Math.abs(pendingScrollDx) > 0.2 ||
-        Math.abs(pendingScrollDy) > 0.2
+        !flushScheduled &&
+        (Math.abs(pendingMoveDx) > 0.01 ||
+          Math.abs(pendingMoveDy) > 0.01 ||
+          Math.abs(pendingScrollDx) > 0.2 ||
+          Math.abs(pendingScrollDy) > 0.2)
       ) {
-        scheduleFlush();
+        flushScheduled = true;
+        requestAnimationFrame(() => {
+          flushScheduled = false;
+          flushMotion(false);
+        });
       }
       return;
     }
@@ -474,12 +471,23 @@
     }
   }
 
+  function scheduleFlush() {
+    if (!flushScheduled) {
+      flushMotion(false);
+      flushScheduled = true;
+      requestAnimationFrame(() => {
+        flushScheduled = false;
+        flushMotion(false);
+      });
+    }
+  }
+
   const DISCRETE_FLUSH_TYPES = new Set(["c", "md", "mu", "g", "z"]);
 
   function send(payload) {
     if (ws && ws.readyState === WebSocket.OPEN) {
       if (payload && DISCRETE_FLUSH_TYPES.has(payload.t)) {
-        flushMotion();
+        flushMotion(true);
       }
       ws.send(JSON.stringify(payload));
       if (payload && (payload.t === "c" || payload.t === "md") && (payload.b || "left") === "left") {
