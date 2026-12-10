@@ -2,21 +2,17 @@
 
 from __future__ import annotations
 
-import asyncio
 import json
-import struct
-import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from app.screen_capture import MAX_WIDTH, JPEG_QUALITY, ScreenFrame, _encode_shot, capture_screen_frame, capture_screen_raw
-from app.webrtc_screen import WEBRTC_AVAILABLE, WebRtcScreenManager
+from app.screen_capture import ScreenFrame, capture_screen_frame
 from app.win_input import WinInputController
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -91,11 +87,6 @@ def create_app(
     application = FastAPI(title="Phone Touchpad", version="1.0.0")
     application.state.controller = ctrl
     active_sockets: set[WebSocket] = set()
-    webrtc_manager = WebRtcScreenManager()
-
-    @application.on_event("shutdown")
-    async def on_shutdown() -> None:
-        await webrtc_manager.close_all()
 
     application.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
@@ -143,23 +134,6 @@ def create_app(
             },
         )
 
-    @application.post("/webrtc/offer", include_in_schema=False)
-    async def webrtc_offer(request: Request) -> JSONResponse:
-        if not WEBRTC_AVAILABLE:
-            raise HTTPException(status_code=501, detail="WebRTC unavailable")
-        payload = await request.json()
-        sdp = str(payload.get("sdp", ""))
-        sdp_type = str(payload.get("type", "offer"))
-        raw_w = payload.get("w")
-        max_width = int(raw_w) if isinstance(raw_w, (int, float)) else 1600
-        if not sdp:
-            raise HTTPException(status_code=400, detail="Missing SDP offer")
-        try:
-            answer = await webrtc_manager.handle_offer(sdp=sdp, sdp_type=sdp_type, max_width=max_width)
-        except Exception as exc:
-            raise HTTPException(status_code=500, detail=str(exc)) from exc
-        return JSONResponse(answer)
-
     @application.websocket("/ws")
     async def websocket_endpoint(websocket: WebSocket) -> None:
         await websocket.accept()
@@ -189,88 +163,6 @@ def create_app(
                     ctrl.release_all()
                 except OSError:
                     pass
-
-    @application.websocket("/ws/screen")
-    async def screen_websocket(
-        websocket: WebSocket,
-        w: int | None = None,
-        q: int | None = None,
-    ) -> None:
-        await websocket.accept()
-        target_w = max(640, min(3840, w)) if w is not None else MAX_WIDTH
-        target_q = max(45, min(95, q)) if q is not None else JPEG_QUALITY
-        ack_event = asyncio.Event()
-        ack_event.set()
-        stop_event = asyncio.Event()
-        force_refresh = True
-
-        async def _recv_loop() -> None:
-            nonlocal target_w, target_q, force_refresh
-            try:
-                while True:
-                    raw = await websocket.receive_text()
-                    if raw == "next":
-                        ack_event.set()
-                        continue
-                    try:
-                        cfg = json.loads(raw)
-                    except json.JSONDecodeError:
-                        continue
-                    if isinstance(cfg, dict):
-                        if isinstance(cfg.get("w"), (int, float)):
-                            target_w = max(640, min(3840, int(cfg["w"])))
-                            force_refresh = True
-                        if isinstance(cfg.get("q"), (int, float)):
-                            target_q = max(45, min(95, int(cfg["q"])))
-                            force_refresh = True
-                        ack_event.set()
-            except WebSocketDisconnect:
-                pass
-            finally:
-                stop_event.set()
-                ack_event.set()
-
-        recv_task = asyncio.create_task(_recv_loop())
-        last_fingerprint: object = None
-        last_sent_at = 0.0
-        try:
-            while not stop_event.is_set():
-                await ack_event.wait()
-                if stop_event.is_set():
-                    break
-
-                now = time.monotonic()
-                since_sent = now - last_sent_at
-                if since_sent < 0.025:
-                    await asyncio.sleep(0.025 - since_sent)
-                    if stop_event.is_set():
-                        break
-
-                if screen_capture_fn is capture_screen_frame:
-                    shot, monitor, fingerprint = await run_in_threadpool(capture_screen_raw)
-                    if not force_refresh and fingerprint == last_fingerprint:
-                        await asyncio.sleep(0.02)
-                        continue
-                    frame = await run_in_threadpool(_encode_shot, shot, monitor, target_w, target_q, False)
-                    force_refresh = False
-                    last_fingerprint = fingerprint
-                else:
-                    frame = await run_in_threadpool(screen_capture_fn)
-                    force_refresh = False
-
-                ack_event.clear()
-                last_sent_at = time.monotonic()
-                header = struct.pack("<iiii", frame.left, frame.top, frame.width, frame.height)
-                await websocket.send_bytes(header + frame.data)
-        except WebSocketDisconnect:
-            pass
-        finally:
-            stop_event.set()
-            recv_task.cancel()
-            try:
-                await recv_task
-            except asyncio.CancelledError:
-                pass
 
     application.mount("/", StaticFiles(directory=str(STATIC_DIR), html=True), name="static_root")
     return application

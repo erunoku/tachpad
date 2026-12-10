@@ -12,7 +12,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
   <link rel="apple-touch-icon" href="./icon-192.png">
-  <link rel="stylesheet" href="./style.css?v=61">
+  <link rel="stylesheet" href="./style.css?v=62">
 </head>
 <body>
   <div class="app">
@@ -118,7 +118,6 @@
     <section class="laptop-kbd hidden" id="keyboardBar"></section>
 
     <section class="screen-view hidden" id="screenView" aria-label="Экран ноутбука">
-      <video class="hidden" id="screenVideo" autoplay playsinline muted></video>
       <img class="hidden" id="screenImage" alt="Трансляция экрана ноутбука">
       <div class="screen-message" id="screenMessage" role="status">Подключение к экрану ноутбука...</div>
       <button class="screen-mode-btn" id="screenScrollModeBtn" type="button" title="Переключить: касания / прокрутка">👆 Касания</button>
@@ -276,9 +275,9 @@
         <label class="setting-item">
           <span>Плавность экрана (FPS / чёткость)</span>
           <select id="screenQualitySelect" class="setting-select">
-            <option value="smooth">Плавный (1280px, минимум лагов)</option>
-            <option value="balanced">Баланс (1600px, чётко и плавно)</option>
-            <option value="sharp">Максимум чёткости (Full HD 1920px)</option>
+            <option value="smooth">Плавный (1600px, высокий FPS)</option>
+            <option value="balanced">Баланс (1920px, чёткий Full HD)</option>
+            <option value="sharp">Максимум качества (до 4K, 95%)</option>
           </select>
         </label>
 
@@ -372,6 +371,6 @@
     </div>
   </div>
 
-  <script src="./app.js?v=61"></script>
+  <script src="./app.js?v=62"></script>
 </body>
 </html>
